@@ -1,0 +1,4 @@
+# The house ruff set (goh gates/ruff_house.py, GOH_RUFF_CONFIG_PARITY): a plain `ruff check` here
+# judges what the commit gate judges. Debt is held per file in tools/py_lint_ceilings.json.
+[lint]
+extend-select = ["B", "BLE", "C4", "E", "F", "I", "PIE", "PLE", "PLW", "RUF", "SIM", "UP", "W"]

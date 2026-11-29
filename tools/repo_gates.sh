@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 # Layer 3: the checks that are genuinely local to this repo.
 #
-#   1. cargo test -- the house rust gate runs fmt/clippy/lints but NOT the
-#      test suite. That hole is why an intermittent SIGTRAP in the daemon's
-#      socket path (hidapi off its thread) survived several green pushes:
-#      `./tools/gate.sh --full` reported success while `cargo test` crashed
-#      about one run in four. Tests belong in the gate, not in a habit.
+# NO `cargo test` here (CIP.ANTIKNOB, 2026-11-29). It was added when the house
+# rust gate ran fmt/clippy/lints but not the suite, which is how an intermittent
+# SIGTRAP in the daemon's socket path (hidapi off its thread) survived green
+# pushes. Since `.gatesrc` set GOH_COV_FLOOR_RUST, goh's rust_gate.sh (layer 1)
+# runs every lib, bin and test target in its coverage step -- instrumented, or
+# plain when the measurement is reused or a land asks (GOH_RUST_COVERAGE=plain)
+# -- so this second, uninstrumented build and run was 39.8 s of a 151 s gate
+# (load 17-23 on 16 cores) for no new verdict. tests/gate_runs_suite_once.rs
+# pins it: no suite re-run here, the floor set, and no example or bench target
+# that only `--all-targets` would reach.
 #
 # NO `cargo audit` here (GOH.AUDITONCE, 2026-11-17): goh's rust_gate.sh
 # (layer 1, tools/gate.sh) already audits this repo's Cargo.lock through
@@ -14,10 +19,6 @@
 # rulings. A second, raw audit here judged the same lock without the shared
 # rulings and refused the v0.130.0 pin push on RUSTSEC-2026-0543 (chrono via
 # rmcp), which the gate's own audit had passed.
-#
-# `cargo test` gets `--locked`, so cargo fails with its own message naming
-# `Cargo.lock` rather than re-resolving and rewriting it -- which is how a
-# manifest-only dependency edit reaches a green gate.
 set -euo pipefail
 
 GOH="${GOH_DIR:-${GOH:-$HOME/Projects/gates_of_heck}}"
@@ -55,13 +56,6 @@ if "$GOH/gates/goh.sh" status-markers; then
     ok "no hand-rolled status markers"
 else
     die "a status line bypasses the house TUI: print through tui/lib.sh or goh_tui (Rust)"
-fi
-
-info "test suite (all targets, all features, --locked)"
-if cargo test --all-targets --all-features --locked --quiet; then
-    ok "test suite"
-else
-    die "test suite failed"
 fi
 
 ok "all repo gates passed"

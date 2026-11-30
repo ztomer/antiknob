@@ -1,3 +1,7 @@
+# No hosted CI (GOH.PUBLICCIUNREADABLE, 2026-11-29): gates_of_heck went private and a public
+# repo's Actions cannot resolve it, so .github/workflows/tests.yml (and the test reading its
+# header, tests/ci_workflow_claims.rs) went; the pre-push hook (tools/gate.sh --full) is the
+# gate of record.
 # gates_of_heck configuration. All keys optional; delete what you don't use.
 # Full key reference: docs/config.md in the gates_of_heck checkout
 # (or .gatesrc.example there for a commented starter with every key).
@@ -31,7 +35,7 @@ GOH_EARLY_EXIT_PIPE_MIN_FILES=10      # read 12
 GOH_DEAD_AFTER_EXEC_MIN_FILES=10      # read 12
 GOH_BARE_HOOK_INDEX_MIN_FILES=10      # read 12
 GOH_BARE_PYTHON_MIN_FILES=5           # read 6
-GOH_CHECKOUT_CREDENTIALS_MIN_FILES=1  # read 1
+GOH_CHECKOUT_CREDENTIALS_MIN_FILES=0  # no workflow (GOH.PUBLICCIUNREADABLE)
 GOH_MD_LINKS_MIN_LINKS=18             # read 20
 GOH_UNREAPED_SPAWN_MIN_FILES=45       # read 51
 GOH_STATUS_MARKERS_MIN_FILES=116      # read 129
@@ -75,4 +79,4 @@ GOH_RELEASE_QUIET_MIN_FILES=1
 GOH_TAP_WRITES_MIN_FILES=16
 GOH_DEAD_PORT_MIN_FILES=72              # read 80 (2026-11-16, GOH.FLOORREQ)
 GOH_LOCALE_PREFIX_MIN_FILES=10          # read 12
-GOH_WORKFLOW_PINS_MIN_REFS=4
+GOH_WORKFLOW_PINS_MIN_REFS=0      # no workflow (GOH.PUBLICCIUNREADABLE)

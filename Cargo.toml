@@ -87,3 +87,8 @@ path = "src/lib.rs"
 # `restriction`, a correctness campaign of their own, not a lint sweep.
 [lints.clippy]
 pedantic = { level = "deny", priority = -1 }
+
+[lints.cargo]
+# A dependency nothing uses fails the build, and a misspelt lint name with it (GOH.CARGOBLOCKADOPT).
+unused_dependencies = "deny"
+unknown_lints = "deny"

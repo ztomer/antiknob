@@ -80,3 +80,9 @@ GOH_TAP_WRITES_MIN_FILES=16
 GOH_DEAD_PORT_MIN_FILES=72              # read 80 (2026-11-16, GOH.FLOORREQ)
 GOH_LOCALE_PREFIX_MIN_FILES=10          # read 12
 GOH_WORKFLOW_PINS_MIN_REFS=0      # no workflow (GOH.PUBLICCIUNREADABLE)
+
+# The OFFSCREEN capture (goh GOH.CAPTUREDECLARED, AK.CAPTUREDECL): every settings tab in light and
+# dark, drawn by `Antiknob --capture` into a window never put on screen, over a fixture config. The
+# pre-push check judges each PNG for spread edge ink; the default content box (title bar and status
+# bar outside it) fits this window, so GOH_CAPTURE_CONTENT stays unset.
+GOH_CAPTURE='tools/capture_ui.sh'

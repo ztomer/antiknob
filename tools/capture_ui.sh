@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Photograph the settings window OFFSCREEN: every tab, light and dark.
+#
+#   tools/capture_ui.sh [output-dir]      # default "$GOH_CAPTURE_OUT"
+#
+# This is antiknob's GOH_CAPTURE (.gatesrc; goh GOH.CAPTUREDECLARED). It
+# builds the Swift package and runs `Antiknob --capture DIR`, which draws
+# each tab into a window that is never ordered on screen and bitmaps it with
+# cacheDisplay (ui/Sources/AntiknobUI/UICapture.swift). No Screen Recording,
+# no desktop takeover, no daemon: every frame is drawn over an in-memory
+# fixture config, never the owner's host.json, and nothing reaches a knob.
+#
+# WHAT IT DOES NOT SHOW: the selected tab's Liquid Glass pill draws its label
+# through a layer cacheDisplay does not composite, so that one label is
+# missing from every frame. The menu-bar extra is not drawn either.
+set -euo pipefail
+GOH="${GOH_DIR:-${GOH:-$HOME/Projects/gates_of_heck}}"
+# shellcheck source=/dev/null # goh's tui/lib.sh: outside this repo; gates_of_heck lints it
+. "$GOH/tui/lib.sh"
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+out="${1:-${GOH_CAPTURE_OUT:-}}"
+[[ -n "$out" ]] || die "name an output directory (or set GOH_CAPTURE_OUT)"
+
+info "building the settings UI"
+swift build --package-path "$root/ui" --product Antiknob >/dev/null
+bin="$(swift build --package-path "$root/ui" --show-bin-path)/Antiknob"
+
+mkdir -p "$out"
+"$bin" --capture "$out" </dev/null
+ok "captured $(find "$out" -maxdepth 1 -name '*.png' | wc -l | tr -d ' ') frames into $out"

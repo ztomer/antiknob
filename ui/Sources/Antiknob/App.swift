@@ -13,6 +13,14 @@ import AntiknobUI
 struct AntiknobApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
+    /// `Antiknob --capture DIR` draws the settings window offscreen into
+    /// PNGs and exits before any scene, store or daemon call exists.
+    init() {
+        if let status = UICapture.runIfRequested(CommandLine.arguments) {
+            exit(status)
+        }
+    }
+
     var body: some Scene {
         Window("Antiknob Settings", id: "main") {
             SettingsRoot()

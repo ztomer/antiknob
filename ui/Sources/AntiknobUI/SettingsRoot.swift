@@ -21,7 +21,7 @@ import SwiftUI
 /// Hardware pane flashes, so they are sections of it now: a snoop, a slot
 /// dump and a raw-packet console are things you reach for while looking at
 /// the hardware, not a separate destination.
-enum TabSelection: Hashable {
+enum TabSelection: Hashable, CaseIterable {
     case general
     case layers
     case hardware
@@ -29,10 +29,20 @@ enum TabSelection: Hashable {
 }
 
 public struct SettingsRoot: View {
-    public init() {}
+    public init() {
+        self.init(store: .shared, tab: .general)
+    }
 
-    @ObservedObject var store = ConfigStore.shared
-    @State private var sel: TabSelection = .general
+    /// A window over a given store, opened on a given tab. The offscreen
+    /// capture (`UICapture`) draws every tab over an in-memory store this
+    /// way, so it never loads, polls or writes the owner's configuration.
+    init(store: ConfigStore, tab: TabSelection) {
+        self.store = store
+        _sel = State(initialValue: tab)
+    }
+
+    @ObservedObject var store: ConfigStore
+    @State private var sel: TabSelection
 
     public var body: some View {
         TabView(selection: $sel) {

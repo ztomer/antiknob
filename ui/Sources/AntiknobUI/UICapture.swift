@@ -4,17 +4,18 @@
 // without the Screen Recording permission returns black frames that say
 // nothing (goh GOH.CAPTUREDECLARED). So the window draws itself: each tab of
 // `SettingsRoot`, in light and in dark, hosted in a window that is never
-// ordered on screen and bitmapped with `cacheDisplay`. No permission, no
-// desktop, no daemon.
+// ordered on screen and composited by `LayerSnapshot` (Core Animation's own
+// renderer, in-process), plus the menu-bar menu (`MenuCapture.swift`). No
+// permission, no desktop, no daemon.
 //
 // FIXTURE STATE ONLY. Every frame is drawn over `ConfigStore(inMemory:)`,
 // whose daemon is `OfflineRPC`: nothing here loads, polls or writes the
 // owner's `host.json`, and nothing reaches a real knob. `ConfigStore.shared`
 // is never touched -- touching it loads the real config and starts polling.
 //
-// NOT SHOWN: the selected tab's Liquid Glass pill draws its label through a
-// layer `cacheDisplay` does not composite, so that one label is missing from
-// every frame; the menu-bar extra is not drawn.
+// `cacheDisplay`, the first path, dropped the selected tab's label in every
+// frame: Liquid Glass colours it with a layer filter only the compositor
+// applies (LayerSnapshot.swift says why that path, not `render(in:)`).
 //
 // `Antiknob --capture DIR` writes the frames; `tools/capture_ui.sh` runs it
 // and is what `.gatesrc` declares as `GOH_CAPTURE`.
@@ -28,6 +29,11 @@ public enum UICapture {
     struct Frame {
         let name: String
         let image: NSBitmapImageRep
+        /// The tab strip's box in the image's pixels, top-left origin; nil
+        /// for a frame without one (the menu).
+        var tabStrip: CGRect?
+        /// Which segment of the strip is selected.
+        var selectedTab = 0
     }
 
     /// The window's size at capture: its minimum content size plus room, so
@@ -63,43 +69,69 @@ public enum UICapture {
             for tab in TabSelection.allCases {
                 let store = ConfigStore(inMemory: fixtureConfig())
                 let view = SettingsRoot(store: store, tab: tab)
-                if let image = render(view, appearance: look.appearance) {
-                    out.append(Frame(name: "settings-\(tabName(tab))-\(look.name)", image: image))
+                if let shot = render(view, appearance: look.appearance) {
+                    out.append(Frame(
+                        name: "settings-\(tabName(tab))-\(look.name)", image: shot.image,
+                        tabStrip: shot.tabStrip, selectedTab: TabSelection.allCases.firstIndex(of: tab) ?? 0
+                    ))
                 }
             }
         }
         return out
     }
 
-    /// Draws `view` into a bitmap without putting anything on screen.
+    /// Draws `view` into a bitmap without putting anything on screen, and
+    /// says where the tab strip landed in it.
     ///
     /// The window is a real titled one, never ordered in: SwiftUI lays out
     /// and draws controls only inside a window, and the tab strip lives in
     /// the title bar, so a borderless host squeezed it into truncated
-    /// labels. The bitmap is of the window's frame view, title bar
-    /// included, so the picture is the window a user sees.
-    static func render(_ view: some View, appearance name: NSAppearance.Name) -> NSBitmapImageRep? {
+    /// labels. The picture is of the window's whole layer tree, title bar
+    /// included, so it is the window a user sees.
+    /// `chrome` false hosts `view` in a borderless window of `content` size:
+    /// the menu, which has no title bar.
+    static func render(
+        _ view: some View, appearance name: NSAppearance.Name, content: NSSize = size, chrome: Bool = true
+    ) -> (image: NSBitmapImageRep, tabStrip: CGRect?)? {
         let appearance = NSAppearance(named: name)
         let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            contentRect: NSRect(origin: .zero, size: content),
+            styleMask: chrome ? [.titled, .closable, .miniaturizable, .resizable] : [.borderless],
             backing: .buffered,
-            defer: false
+            defer: true
         )
         window.isReleasedWhenClosed = false
         window.appearance = appearance
         window.title = "Antiknob Settings"
+        // The snapshot takes the layer tree before the first commit.
+        guard let snapshot = LayerSnapshot(window: window) else { return nil }
         window.contentView = NSHostingView(rootView: view)
         guard let frameView = window.contentView?.superview else { return nil }
         // A turn of the run loop lets SwiftUI commit its first layout, and
-        // whatever an `onAppear` sets, before the bitmap is taken.
+        // whatever an `onAppear` sets, before the picture is taken.
         frameView.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
         frameView.layoutSubtreeIfNeeded()
-        guard let rep = frameView.bitmapImageRepForCachingDisplay(in: frameView.bounds) else { return nil }
-        frameView.cacheDisplay(in: frameView.bounds, to: rep)
+        frameView.displayIfNeeded()
+        guard let rep = snapshot.image() else { return nil }
+        let strip = tabStrip(in: frameView, scale: window.backingScaleFactor)
         window.close()
-        return rep
+        return (rep, strip)
+    }
+
+    /// The window's tab strip -- the toolbar's segmented control -- in the
+    /// frame view's pixels, top-left origin.
+    static func tabStrip(in frameView: NSView, scale: CGFloat) -> CGRect? {
+        func find(_ view: NSView) -> NSSegmentedControl? {
+            if let control = view as? NSSegmentedControl { return control }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        guard let control = find(frameView) else { return nil }
+        let box = control.convert(control.bounds, to: frameView)
+        return CGRect(
+            x: box.minX * scale, y: (frameView.bounds.height - box.maxY) * scale,
+            width: box.width * scale, height: box.height * scale
+        )
     }
 
     /// `Antiknob --capture DIR`: write every frame as `DIR/<name>.png` and
@@ -115,8 +147,8 @@ public enum UICapture {
         NSApp.setActivationPolicy(.prohibited)
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let frames = frames()
-            guard frames.count == appearances.count * TabSelection.allCases.count else {
+            let frames = frames() + menuFrames()
+            guard frames.count == appearances.count * (TabSelection.allCases.count + 1) else {
                 FileHandle.standardError.write(Data("antiknob: a frame failed to draw\n".utf8))
                 return 1
             }

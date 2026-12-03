@@ -65,9 +65,17 @@ public struct MenuBarIcon: View {
 }
 
 public struct MenuBarView: View {
-    public init() {}
+    public init() {
+        self.init(store: .shared)
+    }
 
-    @ObservedObject var store = ConfigStore.shared
+    /// The menu over a given store: the offscreen capture (`UICapture`)
+    /// draws it over an in-memory one, never the owner's configuration.
+    init(store: ConfigStore) {
+        self.store = store
+    }
+
+    @ObservedObject var store: ConfigStore
     @Environment(\.openWindow) private var openWindow
 
     public var body: some View {

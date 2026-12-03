@@ -5,14 +5,14 @@
 #
 # This is antiknob's GOH_CAPTURE (.gatesrc; goh GOH.CAPTUREDECLARED). It
 # builds the Swift package and runs `Antiknob --capture DIR`, which draws
-# each tab into a window that is never ordered on screen and bitmaps it with
-# cacheDisplay (ui/Sources/AntiknobUI/UICapture.swift). No Screen Recording,
+# each tab into a window that is never ordered on screen and composites its
+# layers in-process (ui/Sources/AntiknobUI/UICapture.swift, LayerSnapshot.swift),
+# and the menu-bar menu as menu-light/menu-dark (MenuCapture.swift). No Screen Recording,
 # no desktop takeover, no daemon: every frame is drawn over an in-memory
 # fixture config, never the owner's host.json, and nothing reaches a knob.
 #
-# WHAT IT DOES NOT SHOW: the selected tab's Liquid Glass pill draws its label
-# through a layer cacheDisplay does not composite, so that one label is
-# missing from every frame. The menu-bar extra is not drawn either.
+# WHAT IT DOES NOT SHOW: the menu's own window (an NSMenu draws only while it
+# tracks on screen); its items are the real menu's, its row chrome is drawn.
 set -euo pipefail
 GOH="${GOH_DIR:-${GOH:-$HOME/Projects/gates_of_heck}}"
 # shellcheck source=/dev/null # goh's tui/lib.sh: outside this repo; gates_of_heck lints it

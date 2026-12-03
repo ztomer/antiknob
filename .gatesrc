@@ -86,3 +86,4 @@ GOH_WORKFLOW_PINS_MIN_REFS=0      # no workflow (GOH.PUBLICCIUNREADABLE)
 # pre-push check judges each PNG for spread edge ink; the default content box (title bar and status
 # bar outside it) fits this window, so GOH_CAPTURE_CONTENT stays unset.
 GOH_CAPTURE='tools/capture_ui.sh'
+GOH_LIVE_REGION_MIN_FILES=77            # GOH.LIVEREDRAWGATE canary 2026-12-03 (EST.LIVEREGIONFLOORS)

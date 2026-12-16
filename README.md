@@ -282,8 +282,8 @@ Quality gates cover both halves, each with a measured coverage floor:
 | swift | `swiftlint --strict`, a **cold** warnings-as-errors build, `swift test`, coverage floor |
 | repo | the Rust test suite, `cargo audit` |
 
-`--staged` is the fast pre-commit scope; `--full` is the pre-push scope and is
-what CI runs.
+`--staged` is the fast pre-commit scope; `--full` is the pre-push scope. There
+is no hosted CI: a push is judged on the machine that makes it.
 
 One ratchet keeps the debt shrink-only: [.cargo/audit.toml](.cargo/audit.toml)
 holds the dependency-advisory ignores -- every entry states why it may stand,

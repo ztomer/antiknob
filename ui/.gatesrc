@@ -3,30 +3,16 @@ GOH_SWIFT_MODE=spm
 # No lint baseline: the last five entries were fixed and the lint
 # stage is bare --strict. A violation is fixed, not recorded.
 
-# Coverage floor. READ THIS BEFORE TRUSTING THE NUMBER: 6% is the honest
-# measured figure, not a quality bar. Most of the package is SwiftUI view
-# bodies that no unit test executes; the logic that IS reachable sits far
-# higher (Models.swift 64%, SocketWire near total). So this floor is a
-# ratchet against DELETING tests. It moves up as logic gains a seam and tests.
+# Coverage floor. READ THIS BEFORE TRUSTING THE NUMBER: 16% was the measured
+# figure on 2026-10-24 (16.3%, Core 63.68%), not a quality bar. Most of the
+# package is SwiftUI view bodies that no unit test executes; the logic that IS
+# reachable sits far higher and has its own floor in coverage-floors.json. So
+# this floor is a ratchet against DELETING tests. It moves up as logic gains a
+# seam and tests, and never down.
 #
-# The number is over SOURCES only: the house checker stopped counting Tests/
-# on 2026-09-07, which is why this reads 3 and not 6 -- the old figure was
-# inflated by the test files, which are ~100% covered by definition. A floor
-# on that could be met by writing tests that assert nothing.
-#
-# 2026-09-07: 3 -> 4. Pulling the CLI discovery and status parsing out of
-# ConfigStore gave them a seam and 20 tests, and the measured figure moved
-# 3.4% -> 4.8%. The floor follows the measurement, decimal shaved.
-#
-# 2026-09-08: 4 -> 7. `ConfigStore(inMemory:)` finally gave the store itself
-# a seam -- it could not be constructed in a test before, because `init()`
-# loaded the real config and started a poll timer -- and the LED mode table,
-# the daemon command table and the safe layer accessor arrived with tests.
-# Measured 7.53%.
-#
-# 2026-10-24: 7 -> 16. ConfigStore's daemon calls went behind `DaemonRPC` and
-# gained a fake, and the action picker's mapping left the view for
-# Core; the package now measures 16.3% and Core 63.68%.
+# The number is over SOURCES only: the house checker does not count Tests/,
+# which is covered by definition, so a floor on it could be met by tests that
+# assert nothing.
 GOH_SWIFT_COV_MIN=16
 
 # Per-directory floors, checked BEFORE the package floor. The package number

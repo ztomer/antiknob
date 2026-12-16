@@ -159,38 +159,25 @@ pub(super) fn maybe_reload(tap: &mut TapEngine, watch: &mut ConfigWatch) {
     if !watch.changed() {
         return;
     }
-    match std::fs::read_to_string(&watch.path)
-        .ok()
-        .and_then(|text| HostConfig::try_load_json(&text))
-    {
-        Some(cfg) => {
-            let n = cfg.layers.len();
-            tap.apply_config(cfg);
-            goh_tui::outln!(
-                "{START} Reloaded host config ({}).",
-                goh_tui::counted(n, "layer")
-            );
-        }
-        None => goh_tui::outln!("{WARN} Host config changed but unreadable; keeping last-good."),
-    }
+    reload(
+        tap,
+        &watch.path,
+        "Host config changed but unreadable; keeping last-good.",
+    );
 }
 
 /// Read the config file now and apply it, keeping last-good on failure.
-/// Used by the tray Reload action in both modes.
-fn force_reload(tap: &mut TapEngine, path: &Path) {
+fn reload(tap: &mut TapEngine, path: &Path, unreadable: &str) {
     match std::fs::read_to_string(path)
         .ok()
         .and_then(|text| HostConfig::try_load_json(&text))
     {
         Some(cfg) => {
-            let n = cfg.layers.len();
+            let layers = goh_tui::counted(cfg.layers.len(), "layer");
             tap.apply_config(cfg);
-            goh_tui::outln!(
-                "{START} Reloaded host config ({}).",
-                goh_tui::counted(n, "layer")
-            );
+            goh_tui::outln!("{START} Reloaded host config ({layers}).");
         }
-        None => goh_tui::outln!("{WARN} Host config unreadable; keeping last-good."),
+        None => goh_tui::outln!("{WARN} {unreadable}"),
     }
 }
 
@@ -219,7 +206,12 @@ pub(super) fn apply_tray_action(
             false
         }
         TrayAction::ReloadNow => {
-            force_reload(tap, config_path);
+            // The tray's Reload, in both modes.
+            reload(
+                tap,
+                config_path,
+                "Host config unreadable; keeping last-good.",
+            );
             false
         }
         TrayAction::OpenAccessibility => {
@@ -335,3 +327,7 @@ pub(crate) fn run_observe(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "run_tests.rs"]
+mod tests;

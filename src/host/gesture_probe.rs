@@ -124,8 +124,8 @@ pub fn plan(candidates: &[u8]) -> Result<Vec<ProbeSlot>, String> {
 /// # Errors
 ///
 /// Fails with a message when there are no candidates, a candidate is listed
-/// twice, or there are more candidates than markers the device does not
-/// already emit.
+/// twice or is not a slot, or there are more candidates than markers the
+/// device does not already emit.
 pub fn plan_avoiding(candidates: &[u8], in_use: &[u16]) -> Result<Vec<ProbeSlot>, String> {
     if candidates.is_empty() {
         return Err("no candidate slots to probe".to_string());
@@ -144,6 +144,7 @@ pub fn plan_avoiding(candidates: &[u8], in_use: &[u16]) -> Result<Vec<ProbeSlot>
         if seen.contains(c) {
             return Err(format!("candidate slot {c} listed twice"));
         }
+        crate::firmware::ensure_slot_key(*c).map_err(|e| e.to_string())?;
         seen.push(*c);
     }
     Ok(candidates
@@ -471,5 +472,14 @@ mod tests {
     fn the_control_may_not_also_be_a_candidate() {
         let err = plan_with_control(7, &[7, 8]).expect_err("must refuse");
         assert!(err.contains("control"), "{err}");
+    }
+
+    #[test]
+    fn a_candidate_past_the_slots_is_refused() {
+        assert_eq!(plan(&[40]).unwrap()[0].key_id, 40);
+        for key in [0, 41] {
+            let err = plan(&[2, key]).unwrap_err();
+            assert_eq!(err, format!("key {key} is not a slot (1 to 40)"));
+        }
     }
 }

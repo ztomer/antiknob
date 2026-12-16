@@ -296,3 +296,12 @@ fn a_gesture_can_type_a_sequence_of_keystrokes() {
     assert_eq!(p[12], 0x08, "e");
     assert_eq!(p[15], 0x0F, "l");
 }
+
+#[test]
+fn a_layout_past_the_slot_space_is_refused_with_its_own_numbers() {
+    let msg = cfg(30, 10, vec![], 1).validate().unwrap_err().to_string();
+    assert!(
+        msg.contains("declares 305 slots (rows 30 x columns 10 plus 1 knob)"),
+        "{msg}"
+    );
+}

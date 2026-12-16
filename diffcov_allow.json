@@ -1,0 +1,144 @@
+{
+  "entries": [
+    {
+      "file": "src/bin/antiknob-daemon/main.rs",
+      "text": "\"{START} Loaded {} (double-tap switch: {})\",",
+      "reason": "startup: the next statements build the event tap and serve the real socket, so only a running daemon reaches it"
+    },
+    {
+      "file": "src/bin/antiknob-daemon/main.rs",
+      "text": "goh_tui::counted(cfg.layers.len(), \"host layer\"),",
+      "reason": "startup: the next statements build the event tap and serve the real socket, so only a running daemon reaches it"
+    },
+    {
+      "file": "src/bin/antiknob-daemon/synth.rs",
+      "text": "println!(",
+      "reason": "printed after the running applications were asked to quit, which no test may do"
+    },
+    {
+      "file": "src/bin/antiknob-daemon/synth.rs",
+      "text": "\"[slot] quit {bundle_id} (force={force}): {}\",",
+      "reason": "printed after the running applications were asked to quit, which no test may do"
+    },
+    {
+      "file": "src/bin/antiknob-daemon/synth.rs",
+      "text": "goh_tui::counted(n, \"instance\")",
+      "reason": "printed after the running applications were asked to quit, which no test may do"
+    },
+    {
+      "file": "src/bin/antiknob/binding.rs",
+      "text": "\"{OK} Flashed {}, every one confirmed by read-back.\",",
+      "reason": "printed only after a write to the knob read back as sent; no test may write to a device, and the plan and the refusals before it are tested in plan_tests.rs"
+    },
+    {
+      "file": "src/bin/antiknob/binding.rs",
+      "text": "goh_tui::counted(written.confirmed(), \"slot binding\")",
+      "reason": "printed only after a write to the knob read back as sent; no test may write to a device, and the plan and the refusals before it are tested in plan_tests.rs"
+    },
+    {
+      "file": "src/bin/antiknob/binding.rs",
+      "text": "\"{OK} Slot {} on layer {} confirmed by read-back ({}).\",",
+      "reason": "printed only after a write to the knob read back as sent; no test may write to a device, and the plan and the refusals before it are tested in plan_tests.rs"
+    },
+    {
+      "file": "src/bin/antiknob/binding.rs",
+      "text": "goh_tui::counted(steps, \"action\")",
+      "reason": "printed only after a write to the knob read back as sent; no test may write to a device, and the plan and the refusals before it are tested in plan_tests.rs"
+    },
+    {
+      "file": "src/bin/antiknob/cmds.rs",
+      "text": "goh_tui::outln!(\"{}\", flash_report(&written.verdicts));",
+      "reason": "printed only after a write to the knob read back as sent; no test may write to a device, and the plan and the refusals before it are tested in plan_tests.rs; flash_report itself is tested there"
+    },
+    {
+      "file": "src/bin/antiknob/call.rs",
+      "text": "Call::Status { json } => cmds::run_status(json),",
+      "reason": "the arm asks the running daemon over its real socket, whose answer is the state of the machine the test runs on; main_tests.rs holds the parse into this call"
+    },
+    {
+      "file": "src/bin/antiknob/call.rs",
+      "text": "Call::HoldGaps => cmds::run_hold_gaps(),",
+      "reason": "the arm asks the running daemon over its real socket, whose answer is the state of the machine the test runs on; main_tests.rs holds the parse into this call"
+    },
+    {
+      "file": "src/bin/antiknob/call.rs",
+      "text": "Call::GetLed { layer, raw } => cmds::run_led_read(layer, raw),",
+      "reason": "the arm opens the knob (probes also write to it); main_tests.rs holds the parse into this call and its every field"
+    },
+    {
+      "file": "src/bin/antiknob/call.rs",
+      "text": "Call::ReadFull => diag::run_read_full(),",
+      "reason": "the arm opens the knob (probes also write to it); main_tests.rs holds the parse into this call and its every field"
+    },
+    {
+      "file": "src/bin/antiknob/call.rs",
+      "text": "} => probe::run_map(&(1..=6).collect::<Vec<u8>>(), layer, capture_secs, &devices),",
+      "reason": "the arm opens the knob (probes also write to it); main_tests.rs holds the parse into this call and its every field"
+    },
+    {
+      "file": "src/bin/antiknob/call.rs",
+      "text": "probe::run(control, &candidates, layer, capture_secs, &devices)",
+      "reason": "the arm opens the knob (probes also write to it); main_tests.rs holds the parse into this call and its every field"
+    },
+    {
+      "file": "src/bin/antiknob/call.rs",
+      "text": "} => diag::run_led_probe(layer, dwell_secs, &color),",
+      "reason": "the arm opens the knob (probes also write to it); main_tests.rs holds the parse into this call and its every field"
+    },
+    {
+      "file": "src/bin/antiknob/call.rs",
+      "text": "Call::KnobMode { buttons } => cmds::run_knob_mode(buttons),",
+      "reason": "the arm opens the knob (probes also write to it); main_tests.rs holds the parse into this call and its every field"
+    },
+    {
+      "file": "src/bin/antiknob/call.rs",
+      "text": "None => antiknob::host::default_config_path()?,",
+      "reason": "mcp with no --config serves the user's own host.json; tests/mcp_stdio.rs runs the same arm with a config of its own"
+    },
+    {
+      "file": "src/bin/antiknob/diag.rs",
+      "text": "goh_tui::outln!(",
+      "reason": "reached only after the machine's real HID devices were opened and none matched; the filters are tested through listen_filters"
+    },
+    {
+      "file": "src/bin/antiknob/diag.rs",
+      "text": "\"{WARN} No supported device matched the given VID:PID {}.\",",
+      "reason": "reached only after the machine's real HID devices were opened and none matched; the filters are tested through listen_filters"
+    },
+    {
+      "file": "src/bin/antiknob/diag.rs",
+      "text": "goh_tui::noun(filters.len(), \"filter\")",
+      "reason": "reached only after the machine's real HID devices were opened and none matched; the filters are tested through listen_filters"
+    },
+    {
+      "file": "src/bin/antiknob/diag.rs",
+      "text": "\"{OK} {} read, {} configured (device state unchanged).\",",
+      "reason": "printed only after a transfer with a knob plugged in; the parts that need none are tested"
+    },
+    {
+      "file": "src/bin/antiknob/diag.rs",
+      "text": "goh_tui::counted(table.len(), \"slot\"),",
+      "reason": "printed only after a transfer with a knob plugged in; the parts that need none are tested"
+    },
+    {
+      "file": "src/bin/antiknob/diag.rs",
+      "text": "pub fn run_read_slots(slots_per_layer: u8, wide: bool) -> Result<()> {",
+      "reason": "opens the knob; what it asks for is slot_read_plan, which is tested"
+    },
+    {
+      "file": "src/bin/antiknob/diag.rs",
+      "text": "goh_tui::outln!(\"{START} Opening Anticater device via native IOHIDManager (no sudo)...\");",
+      "reason": "opens the knob; what it asks for is slot_read_plan, which is tested"
+    },
+    {
+      "file": "src/bin/antiknob/diag.rs",
+      "text": "let (groups, counters) = slot_read_plan(slots_per_layer, wide);",
+      "reason": "opens the knob; what it asks for is slot_read_plan, which is tested"
+    },
+    {
+      "file": "src/device/led_state.rs",
+      "text": "anyhow::bail!(\"No LED reply in {LED_MAX_SKIPPED_REPORTS} reports from the device\")",
+      "reason": "reached only when a plugged-in knob streams other reports and never an LED reply; telling the two apart is led_mode_of, which is tested"
+    }
+  ]
+}

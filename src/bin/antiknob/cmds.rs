@@ -111,7 +111,16 @@ pub fn run_validate(file: Option<PathBuf>) -> Result<()> {
     );
     Ok(())
 }
-pub fn run_upload(file: Option<PathBuf>, layer: Option<u8>, knob_only: bool) -> Result<()> {
+
+/// The packets of one flash, the keymap's apart from the LEDs'.
+pub struct Flash {
+    pub slots: Vec<Vec<u8>>,
+    pub leds: Vec<Vec<u8>>,
+}
+
+/// Read a layout and build everything a flash sends, all of it before a
+/// device is opened.
+pub fn plan_upload(file: Option<PathBuf>, layer: Option<u8>, knob_only: bool) -> Result<Flash> {
     let file = layout_path(file)?;
     goh_tui::outln!("{START} Loading and validating {}...", file.display());
     let cfg = config::DeviceConfig::load_from_file(&file)?;
@@ -183,7 +192,17 @@ pub fn run_upload(file: Option<PathBuf>, layer: Option<u8>, knob_only: bool) -> 
             led_packets.push(protocol::build_led_packet(layer_u8, led_mode)?);
         }
     }
+    Ok(Flash {
+        slots: packets,
+        leds: led_packets,
+    })
+}
 
+pub fn run_upload(file: Option<PathBuf>, layer: Option<u8>, knob_only: bool) -> Result<()> {
+    let Flash {
+        slots: packets,
+        leds: led_packets,
+    } = plan_upload(file, layer, knob_only)?;
     goh_tui::outln!("{START} Opening Anticater device via native IOHIDManager (no sudo)...");
     // `write_slots` clears each slot before writing it: neither write
     // command clears every byte it does not set, so a slot that used to hold
@@ -202,7 +221,7 @@ pub fn run_upload(file: Option<PathBuf>, layer: Option<u8>, knob_only: bool) -> 
         }
         Ok((written, leds))
     })?;
-    report_flash_verdict(&written.verdicts);
+    goh_tui::outln!("{}", flash_report(&written.verdicts));
     for led in &leds {
         let icon = if matches!(led, device::LedVerdict::Confirmed { .. }) {
             OK
@@ -217,44 +236,40 @@ pub fn run_upload(file: Option<PathBuf>, layer: Option<u8>, knob_only: bool) -> 
     device::ensure_leds_confirmed(&leds)
 }
 
-/// Say what the device now holds, not what was sent to it.
+/// What the device now holds, not what was sent to it.
 ///
 /// The old message was "Configuration successfully written", printed on the
 /// strength of `hid_write` not erroring -- which it does not do for a
 /// well-formed packet addressed to a slot the firmware stores and never
 /// reads. That is how knob bindings went to key IDs 16/17/18 on a device
 /// that reads 4/5/6, for every flash, with a success line each time.
-fn report_flash_verdict(verdicts: &[(device::verify::SlotAddr, device::verify::SlotVerdict)]) {
+pub fn flash_report(
+    verdicts: &[(device::verify::SlotAddr, device::verify::SlotVerdict)],
+) -> String {
     use device::verify::{summarize, SlotVerdict};
-    let confirmed = verdicts
-        .iter()
-        .filter(|(_, v)| *v == SlotVerdict::Confirmed)
-        .count();
-    match summarize(verdicts) {
-        None => goh_tui::outln!(
-            "{OK} Configuration written and read back: {} of {} confirmed.",
-            confirmed,
-            goh_tui::counted(verdicts.len(), "slot")
-        ),
-        Some(problem) => {
-            goh_tui::outln!(
-                "{WARN} Wrote {}; only {} read back as expected.",
-                goh_tui::counted(verdicts.len(), "slot"),
-                confirmed
-            );
-            println!("        {problem}");
-            // Only a MISMATCH means the write went somewhere the firmware
-            // does not read. A slot the dump simply never showed says
-            // nothing about the write, and sending the user to check their
-            // layout over it would be advice about the wrong problem.
-            let wrong = verdicts.iter().any(|(_, v)| *v == SlotVerdict::Mismatched);
-            if wrong {
-                println!("        Check the device's button count: knob slots follow the");
-                println!("        buttons, and a wrong count writes to slots nothing reads.");
-            }
-        }
+    let count = |want| verdicts.iter().filter(|(_, v)| *v == want).count();
+    let confirmed = count(SlotVerdict::Confirmed);
+    let slots = goh_tui::counted(verdicts.len(), "slot");
+    let Some(problem) = summarize(verdicts) else {
+        return format!(
+            "{OK} Configuration written and read back: {confirmed} of {slots} confirmed."
+        );
+    };
+    let mut said =
+        format!("{WARN} Wrote {slots}; only {confirmed} read back as expected.\n        {problem}");
+    // Only a MISMATCH means the write went somewhere the firmware does not
+    // read. A slot the dump simply never showed says nothing about the
+    // write, and sending the user to check their layout over it would be
+    // advice about the wrong problem.
+    if count(SlotVerdict::Mismatched) > 0 {
+        said.push_str(
+            "\n        Check the device's button count: knob slots follow the\
+             \n        buttons, and a wrong count writes to slots nothing reads.",
+        );
     }
+    said
 }
+
 pub fn run_led(layer: u8, mode: &[String]) -> Result<()> {
     let mode_str = mode.join(" ");
     goh_tui::outln!(

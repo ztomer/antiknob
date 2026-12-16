@@ -324,4 +324,16 @@ mod tests {
         let ids: Vec<u8> = plan.iter().map(|b| b.key_id).collect();
         assert_eq!(ids, vec![4, 5, 6, 7, 8]);
     }
+
+    #[test]
+    fn a_button_count_that_leaves_no_room_for_the_knob_is_named() {
+        let err = slot_binding_plan(crate::firmware::SLOT_MAX_KEY_ID.into(), &[0])
+            .err()
+            .unwrap();
+        let want = format!(
+            "knob slot out of range for {} buttons",
+            crate::firmware::SLOT_MAX_KEY_ID
+        );
+        assert_eq!(err.to_string(), want);
+    }
 }

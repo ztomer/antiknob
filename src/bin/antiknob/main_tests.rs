@@ -279,11 +279,19 @@ fn an_argument_left_out_takes_its_default() {
 /// another slot.
 #[test]
 fn a_number_out_of_range_is_refused_by_name() {
-    let matches = cli()
-        .try_get_matches_from(["antiknob", "bind-seq", "--key", "261", "a"])
-        .unwrap();
-    let err = call_for(&matches).unwrap_err().to_string();
-    assert!(err.contains("key") && err.contains("261"), "{err}");
+    for (line, names) in [
+        (&["bind-seq", "--key", "261", "a"][..], ["key", "261"]),
+        (
+            &["probe-gestures", "--candidates", "7,300"],
+            ["candidates", "'300'"],
+        ),
+    ] {
+        let matches = cli()
+            .try_get_matches_from(std::iter::once(&"antiknob").chain(line))
+            .unwrap();
+        let err = call_for(&matches).unwrap_err().to_string();
+        assert!(names.iter().all(|n| err.contains(n)), "{err}");
+    }
 }
 
 /// clap validates its own definition; a malformed argument becomes a test

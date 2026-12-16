@@ -174,7 +174,7 @@ impl Action {
 pub fn key_id_for_button(button_index: usize) -> Result<u8> {
     button_index
         .checked_add(1)
-        .and_then(|id| u8::try_from(id).ok())
+        .and_then(crate::firmware::slot_key)
         .ok_or_else(|| anyhow!("button index {button_index} is past the addressable slots"))
 }
 
@@ -235,7 +235,7 @@ pub fn key_id_for_knob(button_count: usize, knob_index: usize, event: KnobEvent)
         })
         .and_then(|b| b.checked_add(offset));
     match base {
-        Some(id) => u8::try_from(id).map_err(|_| {
+        Some(id) => crate::firmware::slot_key(id).ok_or_else(|| {
             anyhow!(
                 "knob slot for {event:?} sits past the addressable slots \
                  (buttons {button_count}, knob {knob_index}, event offset {offset})"
@@ -471,6 +471,11 @@ mod tests {
         assert!(key_id_for_knob(1, usize::MAX, KnobEvent::RotateCCW).is_err());
         assert!(key_id_for_button(usize::MAX).is_err());
         assert!(key_id_for_button(300).is_err());
+        // Past key 40 byte 2 is a subcommand; these used to be handed out.
+        assert_eq!(key_id_for_button(39).unwrap(), 40);
+        assert!(key_id_for_button(40).is_err());
+        assert_eq!(key_id_for_knob(35, 0, KnobEvent::HoldTwistR).unwrap(), 40);
+        assert!(key_id_for_knob(36, 0, KnobEvent::HoldTwistR).is_err());
     }
 
     #[test]

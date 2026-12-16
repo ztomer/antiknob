@@ -42,6 +42,48 @@ fn resolve_button_count(config: Option<PathBuf>, buttons: Option<usize>) -> Resu
     Ok(cfg.button_count())
 }
 
+/// The slot records for `buttons` keys on `layers`, one printed line each.
+pub fn slot_plan(buttons: usize, layers: &[u8]) -> Result<Vec<Vec<u8>>> {
+    let packets = host::bind::binding_packets(buttons, layers)?;
+    for packet in &packets {
+        // Decoded from the record's OWN length and entry array, not from
+        // fixed byte offsets. The offsets version printed bytes 11/12 and
+        // reported `mods=0x00 code=0xf3` for all fifteen slots -- byte 12
+        // is the middle of entry #1, so it described a record that was
+        // never written. A dry run that cannot be trusted is worse than
+        // none: this one exists so the plan can be read BEFORE hardware
+        // is touched.
+        let entries: Vec<String> = (0..packet[6] as usize)
+            .map(|i| {
+                format!(
+                    "{:02x}",
+                    packet[antiknob::firmware::FD_HEADER_LEN
+                        + i * antiknob::firmware::FD_ENTRY_LEN
+                        + 2]
+                )
+            })
+            .collect();
+        println!(
+            "        layer byte={} key_id={} kind={} entries={} [{}]",
+            packet[3],
+            packet[2],
+            packet[4],
+            packet[6],
+            entries.join(" ")
+        );
+    }
+    // Counted from the plan, not restated as a literal. The literal
+    // said "3 slots" and "hold+twist NOT bound" for as long as it took
+    // the plan to grow to five -- a summary that contradicts the lines
+    // printed directly above it.
+    println!(
+        "        {} slots x {}: CCW/press/CW/hold+twist L/hold+twist R.",
+        GESTURES_PER_KNOB,
+        goh_tui::counted(layers.len(), "layer")
+    );
+    Ok(packets)
+}
+
 pub fn run_bind_slots(
     config: Option<PathBuf>,
     buttons: Option<usize>,
@@ -59,42 +101,7 @@ pub fn run_bind_slots(
     };
     if dry_run {
         goh_tui::outln!("{START} Slot binding plan (dry run, no hardware touched):");
-        for packet in host::bind::binding_packets(buttons, &layers)? {
-            // Decoded from the record's OWN length and entry array, not from
-            // fixed byte offsets. The offsets version printed bytes 11/12 and
-            // reported `mods=0x00 code=0xf3` for all fifteen slots -- byte 12
-            // is the middle of entry #1, so it described a record that was
-            // never written. A dry run that cannot be trusted is worse than
-            // none: this one exists so the plan can be read BEFORE hardware
-            // is touched.
-            let entries: Vec<String> = (0..packet[6] as usize)
-                .map(|i| {
-                    format!(
-                        "{:02x}",
-                        packet[antiknob::firmware::FD_HEADER_LEN
-                            + i * antiknob::firmware::FD_ENTRY_LEN
-                            + 2]
-                    )
-                })
-                .collect();
-            println!(
-                "        layer byte={} key_id={} kind={} entries={} [{}]",
-                packet[3],
-                packet[2],
-                packet[4],
-                packet[6],
-                entries.join(" ")
-            );
-        }
-        // Counted from the plan, not restated as a literal. The literal
-        // said "3 slots" and "hold+twist NOT bound" for as long as it took
-        // the plan to grow to five -- a summary that contradicts the lines
-        // printed directly above it.
-        println!(
-            "        {} slots x {}: CCW/press/CW/hold+twist L/hold+twist R.",
-            GESTURES_PER_KNOB,
-            goh_tui::counted(layers.len(), "layer")
-        );
+        slot_plan(buttons, &layers)?;
         return Ok(());
     }
     goh_tui::outln!("{START} Opening Anticater device via native IOHIDManager (no sudo)...");
@@ -146,13 +153,14 @@ pub fn run_bind_slots(
 /// months, with `hid_write` returning cleanly every time. A `0xFD` write
 /// lands in the same slot table the `FA` read exposes, so there is no excuse
 /// for reporting an unconfirmed write as a good one.
-pub fn run_bind_seq(
+/// One slot's record and how many actions it holds, printed as it will be
+/// sent. Nothing here opens a device.
+pub fn sequence_plan(
     key: u8,
     layer: u8,
-    dry_run: bool,
     delay_ms: u16,
     actions: &[String],
-) -> Result<()> {
+) -> Result<(Vec<u8>, usize)> {
     if layer >= DEVICE_LAYERS {
         anyhow::bail!(
             "layer {} does not exist; this firmware has layers 0..{}",
@@ -160,6 +168,7 @@ pub fn run_bind_seq(
             DEVICE_LAYERS - 1
         );
     }
+    antiknob::firmware::ensure_slot_key(key)?;
     let mut parsed = fd::parse_sequence(actions)?;
     // The delay belongs to every step after the first: a wait before the
     // opening keystroke only slows the gesture down. The vendor's own
@@ -185,6 +194,17 @@ pub fn run_bind_seq(
         actions.join(" then ")
     );
     println!("        packet: {} ...", hex.join(" "));
+    Ok((packet, parsed.len()))
+}
+
+pub fn run_bind_seq(
+    key: u8,
+    layer: u8,
+    dry_run: bool,
+    delay_ms: u16,
+    actions: &[String],
+) -> Result<()> {
+    let (packet, steps) = sequence_plan(key, layer, delay_ms, actions)?;
     if dry_run {
         goh_tui::outln!("{OK} Dry run: nothing was written.");
         return Ok(());
@@ -228,7 +248,7 @@ pub fn run_bind_seq(
         "{OK} Slot {} on layer {} confirmed by read-back ({}).",
         key,
         layer,
-        goh_tui::counted(parsed.len(), "action")
+        goh_tui::counted(steps, "action")
     );
     println!("        Verify the gesture with: antiknob listen --timeout-secs 10");
     Ok(())

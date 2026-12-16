@@ -182,6 +182,20 @@ pub fn parse(name: &str, m: &ArgMatches) -> Result<Call> {
     })
 }
 
+/// The key a probe watches: the one named, or the knob's CCW slot. That slot
+/// follows the buttons, so it is the first past them.
+pub fn control_key(named: Option<u8>, config: Option<PathBuf>) -> Result<u8> {
+    match named {
+        Some(key) => Ok(key),
+        None => antiknob::protocol::key_id_for_knob(
+            binding::button_count_for(config)?,
+            0,
+            antiknob::protocol::KnobEvent::RotateCCW,
+        )
+        .context("knob slot out of range"),
+    }
+}
+
 pub fn run(call: Call) -> Result<()> {
     match call {
         Call::Status { json } => cmds::run_status(json),
@@ -237,17 +251,7 @@ pub fn run(call: Call) -> Result<()> {
             capture_secs,
             devices,
         } => {
-            // The knob's CCW slot follows the buttons, so it is the first
-            // slot past them -- the same arithmetic `key_id_for_knob` does.
-            let control = match control {
-                Some(c) => c,
-                None => antiknob::protocol::key_id_for_knob(
-                    binding::button_count_for(config)?,
-                    0,
-                    antiknob::protocol::KnobEvent::RotateCCW,
-                )
-                .context("knob slot out of range")?,
-            };
+            let control = control_key(control, config)?;
             probe::run(control, &candidates, layer, capture_secs, &devices)
         }
         Call::LedProbe {

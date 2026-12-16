@@ -27,8 +27,8 @@ fn parse_hex_bytes(parts: &[String]) -> Result<Vec<u8>> {
         .collect()
 }
 
-pub fn run_listen(timeout_secs: u64, devices: &[String]) -> Result<()> {
-    use std::time::Instant;
+/// The `VID:PID` filters, all read before a device is opened.
+pub fn listen_filters(devices: &[String]) -> Result<Vec<device::snoop::DeviceFilter>> {
     let filters = devices
         .iter()
         .map(|d| device::snoop::parse_device_filter(d).map_err(|e| anyhow::anyhow!(e)))
@@ -43,6 +43,12 @@ pub fn run_listen(timeout_secs: u64, devices: &[String]) -> Result<()> {
             goh_tui::counted(filters.len(), "filtered device")
         );
     }
+    Ok(filters)
+}
+
+pub fn run_listen(timeout_secs: u64, devices: &[String]) -> Result<()> {
+    use std::time::Instant;
+    let filters = listen_filters(devices)?;
     // The whole snoop loop runs on the HID thread: `SnoopIface` holds live
     // `HidDevice` handles, which must never cross a thread boundary.
     device::with_hid(move |api| {
@@ -129,8 +135,8 @@ pub fn run_read_full() -> Result<()> {
     Ok(())
 }
 
-pub fn run_read_slots(slots_per_layer: u8, wide: bool) -> Result<()> {
-    goh_tui::outln!("{START} Opening Anticater device via native IOHIDManager (no sudo)...");
+/// Which groups a slot read asks for, and how many counters of each.
+pub fn slot_read_plan(slots_per_layer: u8, wide: bool) -> (Vec<u8>, u8) {
     // `wide` keeps the old exploratory sweep for protocol work; the default
     // asks the device for its actual table using the addressing scheme in
     // `device::slot_table_addresses`.
@@ -149,6 +155,12 @@ pub fn run_read_slots(slots_per_layer: u8, wide: bool) -> Result<()> {
         goh_tui::counted(groups.len(), "group"),
         counters
     );
+    (groups, counters)
+}
+
+pub fn run_read_slots(slots_per_layer: u8, wide: bool) -> Result<()> {
+    goh_tui::outln!("{START} Opening Anticater device via native IOHIDManager (no sudo)...");
+    let (groups, counters) = slot_read_plan(slots_per_layer, wide);
     device::with_device(move |dev| {
         for group in groups {
             for counter in 1u8..=counters {

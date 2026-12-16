@@ -246,3 +246,25 @@ fn a_stored_but_never_executed_fe_record_is_not_a_mode() {
     dead[12] = 0x6B;
     assert_eq!(classify(&[dead], 3), KnobMode::Unknown);
 }
+
+/// Blank layers are said to hold nothing, apart from the standalone ones.
+#[test]
+fn the_summary_names_the_layers_that_hold_nothing() {
+    let bound: Vec<Vec<u8>> = crate::host::bind::binding_packets(1, &[2])
+        .unwrap()
+        .into_iter()
+        .map(as_reply)
+        .collect();
+    let said = |table: &[Vec<u8>]| describe_layers(&classify_layers(table, 1));
+    assert_eq!(
+        said(&bound),
+        "Device layer 3 is host-translated; layers 1, 2 hold nothing on the knob's keys."
+    );
+    let mut one_blank = bound.clone();
+    one_blank.push(rec_on(0, 2, "volumedown"));
+    assert!(
+        said(&one_blank).contains("; layer 2 holds nothing on the knob's keys."),
+        "{}",
+        said(&one_blank)
+    );
+}

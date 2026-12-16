@@ -277,6 +277,25 @@ pub fn ensure_sendable(payload: &[u8]) -> anyhow::Result<()> {
 /// knobs. Anything above it in byte 2 is a subcommand, not a slot.
 pub const SLOT_MAX_KEY_ID: u8 = 40;
 
+/// `id` as a slot's key, or nothing: past `SLOT_MAX_KEY_ID` byte 2 names a
+/// subcommand, so a record addressed there is not a slot write at all.
+#[must_use]
+pub fn slot_key(id: usize) -> Option<u8> {
+    u8::try_from(id).ok().filter(|id| *id <= SLOT_MAX_KEY_ID)
+}
+
+/// The check for a key a caller names itself, rather than counts to.
+///
+/// # Errors
+///
+/// Fails when `key` is not a slot's: 0, or past the addressable slots.
+pub fn ensure_slot_key(key: u8) -> anyhow::Result<()> {
+    if key == 0 || slot_key(key.into()).is_none() {
+        anyhow::bail!("key {key} is not a slot (1 to {SLOT_MAX_KEY_ID})");
+    }
+    Ok(())
+}
+
 /// Burst read: slots covered per query. Three queries walk the whole table.
 pub const SLOT_BURST_WIDTH: u8 = 25;
 pub const SLOT_BURST_QUERIES: u8 = 3;

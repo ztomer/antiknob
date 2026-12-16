@@ -167,6 +167,7 @@ pub fn bind_sequence(
             DEVICE_LAYERS - 1
         );
     }
+    crate::firmware::ensure_slot_key(key)?;
     let mut steps = crate::fd::parse_sequence(actions)?;
     for step in steps.iter_mut().skip(1) {
         step.delay_ms = delay_ms;
@@ -434,5 +435,19 @@ mod bind_slots_tests {
             said.contains("Device layer 1: keys 2, 3, 4, 5, 6"),
             "{said}"
         );
+    }
+
+    /// The action names nothing as well, so the call is refused without the
+    /// check this holds, and never reaches a device.
+    #[test]
+    fn a_sequence_for_a_key_past_the_slots_is_refused() {
+        let actions = ["no-such-key".to_string()];
+        for key in [0, 41, 250] {
+            let err = bind_sequence(key, 0, &actions, 0).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                format!("key {key} is not a slot (1 to 40)")
+            );
+        }
     }
 }

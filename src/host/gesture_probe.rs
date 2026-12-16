@@ -133,10 +133,10 @@ pub fn plan_avoiding(candidates: &[u8], in_use: &[u16]) -> Result<Vec<ProbeSlot>
     let markers = usable_markers(in_use);
     if candidates.len() > markers.len() {
         return Err(format!(
-            "{} candidate(s) but only {} marker(s) this device does not already \
+            "{} but only {} this device does not already \
              emit; probe them in smaller batches so each slot stays identifiable",
-            candidates.len(),
-            markers.len()
+            goh_tui::counted(candidates.len(), "candidate"),
+            goh_tui::counted(markers.len(), "marker")
         ));
     }
     let mut seen = Vec::new();

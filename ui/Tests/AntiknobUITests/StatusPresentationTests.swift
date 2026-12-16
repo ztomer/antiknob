@@ -268,7 +268,7 @@ struct DeviceBindingPresentationTests {
     @Test func theBindingIsCarriedAlongsideTheModeNotInsteadOfIt() {
         let p = ModePresentation(
             rawMode: "host-translate",
-            deviceBinding: "Device layer 2 is host-translated; layer(s) 1, 3 run standalone."
+            deviceBinding: "Device layer 2 is host-translated; layers 1, 3 run standalone."
         )
         #expect(p.hostLayersCanFire)
         #expect(p.deviceBinding?.contains("layer 2") == true)

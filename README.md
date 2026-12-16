@@ -37,7 +37,7 @@ Antiknob is written in 100% pure Rust and native SwiftUI, permissively licensed 
   * One-time firmware slot binding (`ctrl-alt-shift-F16..F20`, one chord per gesture, hold+twist included) plus a macOS daemon that swallows those chords and runs unlimited layered actions (scroll, keystrokes, sequences, media, brightness, launch/open/quit, mouse) with double-tap and hotkey layer switching.
 * **Unprivileged USB HID (`no sudo`)**:
   * Targets vendor usage page (`0xFF00`), avoiding macOS kernel driver collisions and running cleanly as a regular user.
-  * All hidapi work is marshalled onto one dedicated, event-loop-free thread (`device::with_hid` / `device::with_device`). hidapi's macOS backend binds its IOHIDManager sources to the CFRunLoop of the thread that first initialised it, so a call from any other thread traps inside CoreFoundation. The single-thread rule makes that unrepresentable and is enforced by `tests/hid_thread_affinity.rs`.
+  * All hidapi work is marshalled onto one dedicated, event-loop-free thread (`device::with_hid` / `device::with_device`). hidapi's macOS backend binds its IOHIDManager sources to the CFRunLoop of the thread that first initialised it, so a call from any other thread traps inside CoreFoundation. The single-thread rule makes that unrepresentable and is enforced by `tests/source_rules.rs`.
   * That thread also RE-ENUMERATES the bus before every job. `HidApi::new` takes one snapshot, so a daemon that never refreshes keeps answering from it: unplug the knob and plug it back in and macOS issues a new device path, every open fails against the old one, and `get_status` still reports the stale list as connected — a green dot beside hardware nothing can touch. Refreshing on the thread rather than at the call sites means no command can forget to.
 
 ---
@@ -76,10 +76,10 @@ CLIs, with Gatekeeper quarantine already stripped.
 The house TUI crate comes from a pinned commit on
 [gates_of_heck](https://github.com/ztomer/gates_of_heck) as a git dependency
 (`Cargo.toml`), so Cargo fetches it and no checkout is needed to build. The
-installer and the gate scripts still read the house TUI shell library from a
-gates_of_heck clone (`../gates_of_heck`, or point `GOH_DIR` at it). Then run
-the included installer to build and install `Antiknob.app`, the daemon, and
-CLI tools:
+installer and the gate scripts read the house TUI shell library from an
+installed gates_of_heck (`~/.local/share/goh/root`, or point `GOH_DIR` at one).
+Then run the included installer to build and install `Antiknob.app`, the daemon,
+and CLI tools:
 
 ```bash
 ./install.sh

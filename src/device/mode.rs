@@ -14,6 +14,7 @@
 use super::verify::parse_record;
 use crate::firmware::DEVICE_LAYERS;
 use crate::firmware::FD_KIND_KEYBOARD as KIND_KEYBOARD;
+use crate::host::device_binding::{layers_are, layers_named, run_standalone};
 use crate::protocol::{key_id_for_knob, KnobEvent};
 use std::fmt::Write as _;
 
@@ -192,14 +193,6 @@ pub fn host_translated_layers(layers: &[LayerMode]) -> Vec<u8> {
         .collect()
 }
 
-fn layer_list(layers: &[u8]) -> String {
-    layers
-        .iter()
-        .map(|l| (l + 1).to_string())
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
 /// One paragraph for a person, read from the DEVICE: which layers the
 /// daemon hears, which it does not, and every layer whose knob keys carry
 /// something other than the slot chords, named.
@@ -223,19 +216,16 @@ pub fn describe_layers(layers: &[LayerMode]) -> String {
     let mut out = if bound.is_empty() || bound.len() == layers.len() {
         crate::host::device_binding::arrangement(&bound, DEVICE_LAYERS).describe()
     } else {
-        let mut s = format!("Device layer(s) {} are host-translated", layer_list(&bound));
+        let mut s = format!("Device {} host-translated", layers_are(&bound));
         if !standalone.is_empty() {
-            let _ = write!(
-                s,
-                "; layer(s) {} run standalone and are unaffected by the daemon",
-                layer_list(&standalone)
-            );
+            let _ = write!(s, "; {}", run_standalone(&standalone));
         }
         if !blank.is_empty() {
             let _ = write!(
                 s,
-                "; layer(s) {} hold nothing on the knob's keys",
-                layer_list(&blank)
+                "; {} {} nothing on the knob's keys",
+                layers_named(&blank),
+                goh_tui::noun_as(blank.len(), "holds", "hold")
             );
         }
         s.push('.');
@@ -245,10 +235,13 @@ pub fn describe_layers(layers: &[LayerMode]) -> String {
         let keys: Vec<String> = l.not_slot_chords.iter().map(u8::to_string).collect();
         let _ = write!(
             out,
-            " Device layer {}: key(s) {} carry something other than the slot chords, \
-             so the daemon does not hear them.",
+            " Device layer {}: {} {} {} something other than the slot chords, \
+             so the daemon does not hear {}.",
             l.layer + 1,
-            keys.join(", ")
+            goh_tui::noun(keys.len(), "key"),
+            keys.join(", "),
+            goh_tui::noun_as(keys.len(), "carries", "carry"),
+            goh_tui::noun_as(keys.len(), "it", "them")
         );
     }
     out

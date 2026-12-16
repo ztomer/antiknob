@@ -21,7 +21,7 @@
 //!
 //! This knob cannot switch device layers -- it has no spare button, and a
 //! 512-query read-only sweep found nothing that reports or sets the active
-//! one -- so the arrangement is chosen once and stays. See PLAN.md item 3.
+//! one -- so the arrangement is chosen once and stays. See PLAN.md, Rulings.
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -149,15 +149,13 @@ impl Arrangement {
                 host_translated,
                 standalone,
             } => {
-                let others: Vec<String> = standalone.iter().map(|l| (l + 1).to_string()).collect();
-                if others.is_empty() {
+                if standalone.is_empty() {
                     format!("Device layer {} is host-translated.", host_translated + 1)
                 } else {
                     format!(
-                        "Device layer {} is host-translated; layer(s) {} run standalone \
-                         and are unaffected by the daemon.",
+                        "Device layer {} is host-translated; {}.",
                         host_translated + 1,
-                        others.join(", ")
+                        run_standalone(standalone)
                     )
                 }
             }
@@ -165,10 +163,9 @@ impl Arrangement {
                 host_translated,
                 standalone,
             } => format!(
-                "Device layers {} are host-translated; layer(s) {} run standalone \
-                 and are unaffected by the daemon.",
-                one_based(host_translated),
-                one_based(standalone)
+                "Device {} host-translated; {}.",
+                layers_are(host_translated),
+                run_standalone(standalone)
             ),
             Self::AllBound { device_layers } => format!(
                 "All {} device layers send the slot chords, so the daemon hears the knob \
@@ -182,13 +179,9 @@ impl Arrangement {
                 recorded,
                 device_layers,
             } => format!(
-                "Device layer(s) {} are recorded as host-translated, but this firmware \
+                "Device {} recorded as host-translated, but this firmware \
                  has only layers 1-{}.",
-                recorded
-                    .iter()
-                    .map(|l| (l + 1).to_string())
-                    .collect::<Vec<_>>()
-                    .join(", "),
+                layers_are(recorded),
                 device_layers
             ),
         }
@@ -202,6 +195,34 @@ fn one_based(layers: &[u8]) -> String {
         .map(|l| (l + 1).to_string())
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// `layer 2`, `layers 2, 3`.
+pub(crate) fn layers_named(layers: &[u8]) -> String {
+    format!(
+        "{} {}",
+        goh_tui::noun(layers.len(), "layer"),
+        one_based(layers)
+    )
+}
+
+/// `layer 2 is`, `layers 2, 3 are`.
+pub(crate) fn layers_are(layers: &[u8]) -> String {
+    let verb = goh_tui::noun_as(layers.len(), "is", "are");
+    format!("{} {verb}", layers_named(layers))
+}
+
+/// What a layer the daemon never hears is said to do.
+pub(crate) fn run_standalone(layers: &[u8]) -> String {
+    let (run, are) = if layers.len() == 1 {
+        ("runs", "is")
+    } else {
+        ("run", "are")
+    };
+    format!(
+        "{} {run} standalone and {are} unaffected by the daemon",
+        layers_named(layers)
+    )
 }
 
 /// Record which device layer now carries the slot chords.

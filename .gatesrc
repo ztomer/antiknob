@@ -58,7 +58,7 @@ GOH_MCP_SERVERS='cargo run --quiet --locked --bin antiknob -- mcp --config "$GOH
 # turned that test red (goh red-run, BACKLOG 4.11; owner OW.8, 2026-10-31).
 GOH_RED_RUN=1
 
-# The one plan (goh roadmap, GOH.ROADMAPGATE): open entries only; debt in roadmap_seed.json.
+# The one plan (goh roadmap, GOH.ROADMAPGATE): open entries only, each with a Done when.
 GOH_ROADMAP=PLAN.md
 
 # THE HOUSE RUFF SET (goh RUFF.RULES, gates/ruff_house.py): this repo's own ruff rules plus the

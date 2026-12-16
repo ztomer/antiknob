@@ -119,7 +119,7 @@ fn build_key_led_packet(layer: u8, mode: u8, palette: &[(u8, u8, u8)]) -> Vec<u8
 /// unknown or malformed.
 pub fn build_led_packet(layer: u8, mode: &str) -> Result<Vec<u8>> {
     // The firmware holds 3 layers and nothing switches the active one, so a
-    // mode stored past them can never render (PLAN H.4, webcam 2026-11-01).
+    // mode stored past them can never render (PLAN H.4).
     if layer > crate::policy::SET_LED_LAYER_MAX {
         return Err(anyhow!(
             "Layer {layer} is past the firmware's {} layers (0-{}): a mode stored there can never render",

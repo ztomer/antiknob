@@ -272,7 +272,7 @@ Pressing it sends three reads and repopulates the UI from the replies:
 
 Width `0x19` = 25, counters 1, 2, 3 -- one per LAYER, not one per slot. That
 is the "groups 0x01..0x24 x counters 1-3 return the whole table" shape
-PLAN.md records, and it is a whole config in three packets rather than this
+the slot walk found, and it is a whole config in three packets rather than this
 repo's per-slot walk. Worth adopting: it is 3 reads instead of 18, and it is
 what the vendor trusts to render its own UI.
 
@@ -708,7 +708,7 @@ hardware would be strictly better and is the obvious next thing to do with the
 device plugged in — `tools/hidsnoop/snoop-vendor-app.sh` plus the method at the
 top of this document, then add the frames to the fixture.
 
-## 2026-11-01 wired session (PLAN S.8, H.1, H.2)
+## 2026-11-01 wired session
 
 Knob on USB-C (`514c:8850`, `antiknob status --json`: transport `usb`,
 "Wired (USB Bus Powered)"); the 2.4G receiver was plugged in too. The full
@@ -716,20 +716,20 @@ table was saved first (`read-slots --full`, 75 records, 33 configured) and
 the session ended with a read-back identical to it, byte for byte. Layers
 here are the device's (`01` is the CLI's `--layer 0`).
 
-**S.8, `bind-seq` reads the whole table back.** Same-content writes, each
+**`bind-seq` reads the whole table back.** Same-content writes, each
 confirmed by the burst read-back: key 2 layer 1 (`ctrl-alt-shift-f16`),
 key 7 layer 1 (`g`, the factory placeholder) and key 20 layer 1 (`t`) --
 the last two past the six-wide layout the old walk was sized to.
 
-**H.1, K.1 confirmed.** Positive control first: the installed daemon was
-v0.15.1, which predates K.1 and S.4, and over the socket `get_knob_mode`
+**The knob mode is read from the stored layout.** Positive control first: the installed daemon was
+v0.15.1, which read the old layout, and over the socket `get_knob_mode`
 answered `"mode":"standalone","slots_read":18` on a knob carrying the slot
 chords on every layer. After `./install.sh` (v0.15.1-31) and a fresh
 `antiknob bind-slots` (15 slots), the socket and `antiknob mcp`
 (`tools/call get_knob_mode`) both answered `"mode":"host-translate",
 "host_layers_can_fire":true,"slots_read":75`.
 
-**H.1, the `upload` wipes.** Layer 1 only (`upload --layer 0`), CCW =
+**The `upload` wipes.** Layer 1 only (`upload --layer 0`), CCW =
 `ctrl-alt-shift-f16 a b c d e f g` (11 entries), read back `len 0b` with
 the tail present. Then CCW = `mute` over it: `03 fa 02 01 02 00 02 00 00
 e2` and zeros after -- clean. Positive control, the same media record
@@ -739,7 +739,7 @@ record the control is blind -- the firmware clears the tail itself -- so a
 clean keyboard read-back after upload proves nothing about the wipe; the
 media one does. Then CCW = `ctrl-alt-shift-f16` again: `len 04`, clean.
 
-**H.2, the shift-less chords are stored.** `bind-seq` wrote
+**The shift-less chords are stored.** `bind-seq` wrote
 `ctrl-alt-f16`..`f20` to keys 2-6 on layer 1; each read back
 `03 fa 0N 01 01 00 03 00 00 f1 00 00 f3 ...` (two modifiers, the key) and
 confirmed. The daemon was ready (`tap_active:true`, no `tap_error`). Not
@@ -874,7 +874,7 @@ is initialised `FD <key> 01 01` (device layer `01`, kind keyboard),
 which fits every captured packet using layer `01`.
 
 **(e) What antiknob now writes from this reading (2026-11-02, AK.SWIPE).**
-No device write was made; the live check is the owner's (PLAN OW.78).
+No device write was made; the live check is the owner's (PLAN H.3).
 
 * *Touch gestures.* `swipe-left`, `swipe-right`, `swipe-up`, `swipe-down`
   and `like` build the record of table (a): kind `03`, byte 5 `04`, `len`

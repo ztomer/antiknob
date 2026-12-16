@@ -17,7 +17,7 @@
 # Then drive the app; every hid_write and hid_read_timeout is logged.
 set -euo pipefail
 
-GOH="${GOH_DIR:-${GOH:-$HOME/Projects/gates_of_heck}}"
+GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
 # shellcheck source=/dev/null
 . "$GOH/tui/lib.sh"
 

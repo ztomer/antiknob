@@ -14,7 +14,7 @@
 # WHAT IT DOES NOT SHOW: the menu's own window (an NSMenu draws only while it
 # tracks on screen); its items are the real menu's, its row chrome is drawn.
 set -euo pipefail
-GOH="${GOH_DIR:-${GOH:-$HOME/Projects/gates_of_heck}}"
+GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
 # shellcheck source=/dev/null # goh's tui/lib.sh: outside this repo; gates_of_heck lints it
 . "$GOH/tui/lib.sh"
 

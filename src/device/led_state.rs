@@ -66,7 +66,7 @@ pub fn read_led_mode(dev: &HidDevice, layer: u8) -> Result<u8> {
             return Ok(mode);
         }
     }
-    anyhow::bail!("No LED reply from the device after {LED_MAX_SKIPPED_REPORTS} report(s)")
+    anyhow::bail!("No LED reply in {LED_MAX_SKIPPED_REPORTS} reports from the device")
 }
 
 /// Send an LED packet, preceded by the init this firmware requires.
@@ -124,7 +124,7 @@ impl LedVerdict {
 
     /// The mode that was sent, when the layer reads it back -- and an error
     /// naming what the layer holds otherwise. An unconfirmed write is a
-    /// failure (PLAN S.11), on every surface that reports one: `antiknob
+    /// failure, on every surface that reports one: `antiknob
     /// led`, MCP `set_led`, `upload` and the keymap flash all decide it here.
     ///
     /// # Errors

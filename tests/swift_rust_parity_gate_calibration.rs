@@ -324,7 +324,8 @@ fn a_stale_allowlist_entry_fails() {
         .env("ANTIKNOB_PARITY_ROOT", &dir)
         .output()
         .expect("run the seeded gate");
-    let text = String::from_utf8_lossy(&out.stderr).into_owned();
+    let text = [out.stdout, out.stderr].map(|b| String::from_utf8_lossy(&b).into_owned());
+    let text = text.concat();
     assert!(
         !out.status.success(),
         "an allowlist entry matching nothing passed, so this allowlist is a rug.\n{text}"

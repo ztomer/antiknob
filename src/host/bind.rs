@@ -110,7 +110,10 @@ pub fn slot_binding_plan(button_count: usize, layers: &[u8]) -> Result<Vec<SlotB
         for (event, chord) in SLOT_SPECS {
             plan.push(SlotBinding {
                 key_id: key_id_for_knob(button_count, 0, event).with_context(|| {
-                    format!("knob slot out of range for {button_count} button(s)")
+                    format!(
+                        "knob slot out of range for {}",
+                        goh_tui::counted(button_count, "button")
+                    )
                 })?,
                 layer,
                 action: Action::parse(chord)?,
@@ -137,7 +140,7 @@ pub fn binding_packets(button_count: usize, layers: &[u8]) -> Result<Vec<Vec<u8>
 /// table back, and fail unless every slot holds what was sent.
 ///
 /// This returned a count of packets SENT and its callers printed it as
-/// "Flashed 15 slot binding(s)": nothing looked at the slots afterwards, so
+/// "Flashed 15 slot bindings": nothing looked at the slots afterwards, so
 /// a flash the firmware dropped read exactly like one it kept. HID thread
 /// only (same `IOHIDManager` thread-affinity contract as `crate::device`).
 ///

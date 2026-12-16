@@ -197,7 +197,7 @@ fn a_zero_button_layout_that_binds_buttons_is_always_refused() {
         .validate()
         .expect_err("binding buttons a layout does not declare must be refused");
     let msg = err.to_string();
-    assert!(msg.contains("lists 1 button(s)"), "{msg}");
+    assert!(msg.contains("lists 1 button but"), "{msg}");
     assert!(msg.contains("declares 0"), "{msg}");
 }
 

@@ -50,8 +50,8 @@ pub fn run_bind_slots(
 ) -> Result<()> {
     let buttons = resolve_button_count(config, buttons)?;
     goh_tui::outln!(
-        "{START} Layout has {} button(s); knob slots follow them.",
-        buttons
+        "{START} Layout has {}; knob slots follow them.",
+        goh_tui::counted(buttons, "button")
     );
     let layers: Vec<u8> = match layer {
         Some(l) => vec![l],
@@ -91,9 +91,9 @@ pub fn run_bind_slots(
         // the plan to grow to five -- a summary that contradicts the lines
         // printed directly above it.
         println!(
-            "        {} slots x {} layer(s): CCW/press/CW/hold+twist L/hold+twist R.",
+            "        {} slots x {}: CCW/press/CW/hold+twist L/hold+twist R.",
             GESTURES_PER_KNOB,
-            layers.len()
+            goh_tui::counted(layers.len(), "layer")
         );
         return Ok(());
     }
@@ -101,12 +101,12 @@ pub fn run_bind_slots(
     let flashed = layers.clone();
     // `flash_slot_bindings` reads the whole table back and fails unless
     // every slot holds what was sent. This printed "Flashed 15 slot
-    // binding(s)" on `hid_write` alone, a count of packets, not of slots.
+    // bindings" on `hid_write` alone, a count of packets, not of slots.
     let written =
         device::with_device(move |dev| host::bind::flash_slot_bindings(dev, buttons, &flashed))?;
     goh_tui::outln!(
-        "{OK} Flashed {} slot binding(s), every one confirmed by read-back.",
-        written.confirmed()
+        "{OK} Flashed {}, every one confirmed by read-back.",
+        goh_tui::counted(written.confirmed(), "slot binding")
     );
     // Printed FROM the table that was flashed, never restated as a literal.
     // The literal version outlived two changes to the chords: it still said
@@ -172,11 +172,11 @@ pub fn run_bind_seq(
 
     let hex: Vec<String> = packet[..13].iter().map(|b| format!("{b:02x}")).collect();
     goh_tui::outln!(
-        "{START} Slot key={} layer={} <- {} action(s) in {} entr(ies){}: {}",
+        "{START} Slot key={} layer={} <- {} in {}{}: {}",
         key,
         layer,
-        parsed.len(),
-        packet[6],
+        goh_tui::counted(parsed.len(), "action"),
+        goh_tui::counted_as(packet[6].into(), "entry", "entries"),
         if delay_ms > 0 {
             format!(", {delay_ms}ms between")
         } else {
@@ -225,10 +225,10 @@ pub fn run_bind_seq(
         anyhow::bail!("the device stored something other than what was sent; write UNCONFIRMED");
     }
     goh_tui::outln!(
-        "{OK} Slot {} on layer {} confirmed by read-back ({} action(s)).",
+        "{OK} Slot {} on layer {} confirmed by read-back ({}).",
         key,
         layer,
-        parsed.len()
+        goh_tui::counted(parsed.len(), "action")
     );
     println!("        Verify the gesture with: antiknob listen --timeout-secs 10");
     Ok(())

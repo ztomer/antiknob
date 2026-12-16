@@ -26,11 +26,15 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
+GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
+# shellcheck source=/dev/null # goh's tui/lib.sh: outside this repo
+. "${GOH}/tui/lib.sh"
+. tools/quietly.sh
 
 TAG="${1:?Usage: ./release.sh vX.Y.Z}"
 case "${TAG}" in
   v[0-9]*.[0-9]*.[0-9]*) ;;
-  *) echo "error: tag must look like vMAJOR.MINOR.PATCH (got '${TAG}')" >&2; exit 1 ;;
+  *) die "tag must look like vMAJOR.MINOR.PATCH (got '${TAG}')" ;;
 esac
 VER="${TAG#v}"
 
@@ -40,9 +44,6 @@ CASK_PATH="Casks/antiknob.rb"
 APP_SRC="/Applications/Antiknob"
 DMG_NAME="Antiknob-v${VER}-aarch64.dmg"
 
-die() { echo "error: $*" >&2; exit 1; }
-info() { echo "→ $*"; }
-ok() { echo "✓ $*"; }
 
 command -v gh >/dev/null || die "gh CLI required (brew install gh)"
 command -v diskutil >/dev/null || die "diskutil required (macOS only)"
@@ -60,7 +61,7 @@ CARGO_V="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
 [ "${CARGO_V}" = "${VER}" ] || die "Cargo.toml is ${CARGO_V}, tag wants ${VER} — bump it in a commit first"
 
 info "running the repo gate ..."
-./tools/gate.sh --full >/dev/null || die "gate failed — nothing tagged, nothing pushed"
+quietly ./tools/gate.sh --full || die "gate failed — nothing tagged, nothing pushed"
 ok "gate green"
 
 info "rebuilding and refreshing the live install ..."
@@ -78,7 +79,7 @@ rsync -a --exclude=.DS_Store "${APP_SRC}/" "${STAGE}/"
 
 DMG="${OUT}/${DMG_NAME}"   # outside STAGE: the image must not contain itself
 info "building ${DMG_NAME} ..."
-diskutil image create from --format UDZO --volumeName "Antiknob" "${STAGE}" "${DMG}" >/dev/null
+quietly diskutil image create from --format UDZO --volumeName "Antiknob" "${STAGE}" "${DMG}" || die "could not build ${DMG_NAME}"
 SHA="$(shasum -a 256 "${DMG}" | cut -d' ' -f1)"
 info "dmg sha256: ${SHA}"
 
@@ -97,11 +98,11 @@ info "bumping ${TAP}/${CASK_PATH} → ${VER} via tap_bump.sh ..."
 # the tap, moves the version, url and sha256 together, commits, runs the tap's
 # tools/gate.sh --full and pushes the commit pinned. A red gate pushes nothing.
 # The direct contents-API write this replaces skipped that gate by construction.
-"${GOH_DIR:-$HOME/Projects/gates_of_heck}/tools/release-kit/tap_bump.sh" \
+"${GOH}/tools/release-kit/tap_bump.sh" \
   --tap "${TAP}" --cask antiknob --tag "${TAG}" --artifact "${DMG}"
 ok "cask updated"
 
 info "proving it: brew update + fetch ..."
-brew update >/dev/null 2>&1
-brew fetch --cask "ztomer/tap/antiknob" --force >/dev/null 2>&1 || die "brew fetch failed after tap bump"
+quietly brew update || die "brew update failed after tap bump"
+quietly brew fetch --cask "ztomer/tap/antiknob" --force || die "brew fetch failed after tap bump"
 ok "released ${TAG}: ${DMG_NAME} verified through Homebrew"

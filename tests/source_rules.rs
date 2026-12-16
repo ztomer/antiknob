@@ -116,7 +116,7 @@ fn the_only_hid_write_sits_behind_the_guard() {
     assert!(guard < write, "the guard must come before the write");
 }
 
-/// Every LED write is read back (PLAN S.11).
+/// Every LED write is read back.
 ///
 /// `upload` and the daemon's keymap flash sent `send_led` packets after the
 /// confirmed slot write and reported nothing about them; only `set_led` read
@@ -163,7 +163,7 @@ fn only_the_confirming_writer_commits_slot_writes() {
 }
 
 /// Whoever reads the table after a write, or to detect a mode, reads ALL of
-/// it (PLAN S.4, S.8).
+/// it.
 ///
 /// The per-slot walk stopped at the declared layout's width, so a record past
 /// it was invisible: `upload --verify` called a slot above the layout "not

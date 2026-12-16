@@ -53,7 +53,7 @@
 //! buttons never reach this record (a label mismatch drops the click), so
 //! the swipe records are read from its code, not seen on the wire; `like`
 //! is on the wire too. Whether the knob RUNS them is the owner's live
-//! check (PLAN OW.78).
+//! check (PLAN H.3).
 
 use crate::firmware::{
     FD_CMD, FD_ENTRY_LEN, FD_HEADER_LEN, FD_KIND_MOUSE, FD_MAX_ENTRIES, FD_MOD_ENTRY_BASE,

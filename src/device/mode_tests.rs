@@ -58,7 +58,7 @@ fn rec_on(layer: u8, key_id: u8, name: &str) -> Vec<u8> {
     as_reply(Action::parse(name).unwrap().to_packet(key_id, layer))
 }
 
-/// The table H.2 left on the knob (2026-11-01): `bind-seq` put the
+/// The table the 2026-11-01 session left on the knob: `bind-seq` put the
 /// shift-less `ctrl-alt-f16..f20` on keys 2-6 of layer 1, and layers 2
 /// and 3 still carried the slot chords `bind-slots` flashes.
 fn h2_table() -> Vec<Vec<u8>> {
@@ -75,7 +75,7 @@ fn h2_table() -> Vec<Vec<u8>> {
     t
 }
 
-/// S.9: the mode is read per layer. Layer 1's knob sends chords the
+/// The mode is read per layer. Layer 1's knob sends chords the
 /// daemon does not listen for, so it is standalone, whatever layers 2
 /// and 3 hold -- and it is named, keys and all.
 #[test]
@@ -102,13 +102,16 @@ fn the_summary_names_the_layer_whose_chords_are_not_the_slot_chords() {
     let said = describe_layers(&classify_layers(&h2_table(), 1));
     assert!(!said.contains("All 3"), "{said}");
     assert!(
-        said.contains("Device layer(s) 2, 3 are host-translated"),
+        said.contains("Device layers 2, 3 are host-translated"),
         "{said}"
     );
-    assert!(said.contains("layer(s) 1 run standalone"), "{said}");
+    assert!(
+        said.contains("; layer 1 runs standalone and is unaffected"),
+        "{said}"
+    );
     assert!(
         said.contains(
-            "Device layer 1: key(s) 2, 3, 4, 5, 6 carry something other than the slot chords"
+            "Device layer 1: keys 2, 3, 4, 5, 6 carry something other than the slot chords"
         ),
         "{said}"
     );
@@ -135,10 +138,7 @@ fn a_chord_on_one_layer_says_nothing_about_another() {
         ]
     );
     let said = describe_layers(&classify_layers(&table, 1));
-    assert!(
-        said.contains("Device layer(s) 3 are host-translated"),
-        "{said}"
-    );
+    assert!(said.contains("Device layer 3 is host-translated"), "{said}");
 }
 
 #[test]

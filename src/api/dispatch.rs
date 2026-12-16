@@ -230,7 +230,7 @@ fn set_config(ctx: &ApiContext, mut config: HostConfig) -> Result<Value> {
     Ok(json!({
         "ok": true,
         "layers_count": config.layers.len(),
-        "message": format!("Config updated with {} layer(s)", config.layers.len())
+        "message": format!("Config updated with {}", goh_tui::counted(config.layers.len(), "layer"))
     }))
 }
 

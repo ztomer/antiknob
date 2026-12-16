@@ -16,7 +16,7 @@
 # cost a change to the user's trust settings.
 set -euo pipefail
 
-GOH="${GOH_DIR:-${GOH:-$HOME/Projects/gates_of_heck}}"
+GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
 # shellcheck source=/dev/null
 . "$GOH/tui/lib.sh"
 

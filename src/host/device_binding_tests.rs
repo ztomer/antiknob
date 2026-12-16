@@ -30,6 +30,10 @@ fn describe_names_every_bound_layer_for_subsets_of_one_two_and_many() {
         let one = bound.len() == 1;
         assert_eq!(a.host_translated().is_some(), one, "{a:?}");
     }
+    assert_eq!(
+        arrangement(&[0, 2], 3).describe(),
+        "Device layers 1, 3 are host-translated; layer 2 runs standalone and is unaffected by the daemon."
+    );
 }
 
 #[test]

@@ -173,11 +173,11 @@ impl DeviceConfig {
             let listed: usize = layer.buttons.iter().map(Vec::len).sum();
             if listed > declared {
                 anyhow::bail!(
-                    "Layer {} lists {} button(s) but the layout declares {} \
+                    "Layer {} lists {} but the layout declares {} \
                      (rows {} x columns {}). The extra binding would be written \
                      to key ID {}, which is knob {} territory.",
                     idx,
-                    listed,
+                    goh_tui::counted(listed, "button"),
                     declared,
                     self.rows,
                     self.columns,
@@ -214,12 +214,12 @@ impl DeviceConfig {
             .context("layout slot count overflows")?;
         if total > crate::firmware::SLOT_MAX_KEY_ID as usize {
             anyhow::bail!(
-                "Layout declares {} slots (rows {} x columns {} plus {} knob(s)), \
+                "Layout declares {} slots (rows {} x columns {} plus {}), \
                  past the addressable slot space (max {}).",
                 total,
                 self.rows,
                 self.columns,
-                self.knobs,
+                goh_tui::counted(self.knobs, "knob"),
                 crate::firmware::SLOT_MAX_KEY_ID
             );
         }

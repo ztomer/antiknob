@@ -395,7 +395,7 @@ mod bind_slots_tests {
         }
     }
 
-    /// S.9: the reply's binding is read from the DEVICE. The host.json
+    /// The reply's binding is read from the DEVICE. The host.json
     /// record says all three layers were flashed; the table says layer 1 has
     /// been rebound to chords the daemon does not hear. The reply must say
     /// what the table says, and still show the record it disagrees with.
@@ -431,7 +431,7 @@ mod bind_slots_tests {
         let said = v["device_binding_summary"].as_str().unwrap();
         assert!(!said.contains("All 3"), "{said}");
         assert!(
-            said.contains("Device layer 1: key(s) 2, 3, 4, 5, 6"),
+            said.contains("Device layer 1: keys 2, 3, 4, 5, 6"),
             "{said}"
         );
     }

@@ -174,16 +174,16 @@ pub fn summarize(verdicts: &[(SlotAddr, SlotVerdict)]) -> Option<String> {
             .map(|a| format!("key {} layer {}", a.key_id, a.layer))
             .collect();
         return Some(format!(
-            "{} slot(s) read back with a different action than was written: {}",
-            wrong.len(),
+            "{} read back with a different action than was written: {}",
+            goh_tui::counted(wrong.len(), "slot"),
             list.join(", ")
         ));
     }
     if unseen > 0 {
         return Some(format!(
-            "{} of {} slot(s) did not appear in the read-back, so the write is unconfirmed",
+            "{} of {} did not appear in the read-back, so the write is unconfirmed",
             unseen,
-            verdicts.len()
+            goh_tui::counted(verdicts.len(), "slot")
         ));
     }
     None

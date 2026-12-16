@@ -30,7 +30,10 @@ pub fn synthesize(op: &OutOp) {
         }
         OutOp::Quit { bundle_id, force } => {
             let n = mac::ws_quit(bundle_id, *force);
-            println!("[slot] quit {bundle_id} (force={force}): {n} instance(s)");
+            println!(
+                "[slot] quit {bundle_id} (force={force}): {}",
+                goh_tui::counted(n, "instance")
+            );
         }
     }
 }

@@ -21,7 +21,7 @@
 # rmcp), which the gate's own audit had passed.
 set -euo pipefail
 
-GOH="${GOH_DIR:-${GOH:-$HOME/Projects/gates_of_heck}}"
+GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
 # shellcheck source=/dev/null
 . "$GOH/tui/lib.sh"
 
@@ -49,7 +49,7 @@ else
 fi
 
 info "status lines print through the house TUI"
-# No seed: antiknob's 113 hand-rolled markers were all converted (S.1), so a
+# No seed: antiknob's 113 hand-rolled markers were all converted, so a
 # reintroduced `[ ==> ]` / `[ Ok  ]` or a raw colour escape is a finding, not a
 # ratchet entry. The scan judges its own floor (GOH_STATUS_MARKERS_MIN_FILES).
 if "$GOH/gates/goh.sh" status-markers; then

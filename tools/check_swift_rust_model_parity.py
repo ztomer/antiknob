@@ -66,6 +66,12 @@ import os
 import sys
 from pathlib import Path
 
+sys.path.insert(
+    0,
+    os.environ.get("GOH_DIR")
+    or os.environ.get("GOH")
+    or str(Path.home() / ".local/share/goh/root"),
+)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _parity_display import check_display
 from _parity_extract import (
@@ -82,6 +88,7 @@ from _parity_extract import (
     swift_enum_cases,
     swift_unified_map,
 )
+from tui.lib import counted, err, info, noun, ok
 
 REPO = Path(
     # A seam, and the only one: tests run this script against a COPY of the
@@ -89,13 +96,6 @@ REPO = Path(
     # show a gate can go red. Defaults to the repo this file lives in.
     os.environ.get("ANTIKNOB_PARITY_ROOT") or Path(__file__).resolve().parent.parent
 )
-GOH = Path(
-    __import__("os").environ.get("GOH_DIR")
-    or __import__("os").environ.get("GOH")
-    or Path.home() / "Projects/gates_of_heck"
-)
-sys.path.insert(0, str(GOH / "tui"))
-sys.path.insert(0, str(GOH / "checks"))
 
 RUST_HOST = REPO / "src/host/mod.rs"
 RUST_GESTURE = REPO / "src/host/gesture.rs"
@@ -107,12 +107,12 @@ SWIFT_GESTURE = REPO / "ui/Sources/AntiknobUI/Core/Gesture.swift"
 SWIFT_LAYER_VARIANT = REPO / "ui/Sources/AntiknobUI/Core/LayerVariant.swift"
 
 
-def _err(msg: str) -> None:
-    print(f"✗ [swift-rust-parity] {msg}", file=sys.stderr)
+TAG = "[swift-rust-parity]"
 
 
-def _info(msg: str) -> None:
-    print(f"→ [swift-rust-parity] {msg}", file=sys.stderr)
+def _named(names: set[str], what: str = "key") -> str:
+    """`key ['a']`, `keys ['a', 'b']`."""
+    return f"{noun(len(names), what)} {sorted(names)}"
 
 
 # ── the ratchet ──────────────────────────────────────────────────────────────
@@ -147,7 +147,7 @@ def main() -> int:
             texts[name] = body
     if missing:
         for name in missing:
-            _err(f"cannot read {name} — a gate that matches nothing is not a pass")
+            err(f"{TAG} cannot read {name} — a gate that matches nothing is not a pass")
         return 1
 
     host = texts["src/host/mod.rs"]
@@ -246,7 +246,7 @@ def main() -> int:
                 (
                     "action-fields",
                     (
-                        f"`{tag}`: the app encodes field(s) {sorted(extra)} the daemon's variant does "
+                        f"`{tag}`: the app encodes {_named(extra, 'field')} the daemon's variant does "
                         f"not have (it has {sorted(want)}); serde will refuse the file or drop them"
                     ),
                 )
@@ -282,13 +282,13 @@ def main() -> int:
         check(
             "layer-keys-written",
             not (rust_layer[0] - swift_layer_declared),
-            f"the daemon's HostLayer writes key(s) {sorted(rust_layer[0] - swift_layer_declared)} "
+            f"the daemon's HostLayer writes {_named(rust_layer[0] - swift_layer_declared)} "
             f"the app's CodingKeys cannot express, so a GUI save deletes them",
         )
         check(
             "layer-keys-accepted",
             not (rust_layer[1] - swift_layer_declared),
-            f"the daemon's HostLayer accepts key(s) {sorted(rust_layer[1] - swift_layer_declared)} "
+            f"the daemon's HostLayer accepts {_named(rust_layer[1] - swift_layer_declared)} "
             f"the app cannot decode",
         )
         # And the reverse: the app must not WRITE a key the daemon cannot read.
@@ -304,7 +304,7 @@ def main() -> int:
         check(
             "layer-keys-emitted",
             bool(swift_layer_emits <= rust_layer[1]),
-            f"the app writes layer key(s) {sorted(swift_layer_emits - rust_layer[1])} the "
+            f"the app writes layer {_named(swift_layer_emits - rust_layer[1])} the "
             f"daemon has no field for; the value is discarded on read",
         )
 
@@ -317,15 +317,15 @@ def main() -> int:
         check(
             "variant-keys-written",
             not (rust_variant[0] - (swift_variant_declared or set())),
-            f"the daemon's LayerVariant writes key(s) "
-            f"{sorted(rust_variant[0] - (swift_variant_declared or set()))} the app's "
+            f"the daemon's LayerVariant writes "
+            f"{_named(rust_variant[0] - (swift_variant_declared or set()))} the app's "
             f"LayerVariant cannot carry",
         )
         check(
             "variant-keys-accepted",
             not (rust_variant[1] - (swift_variant_declared or set())),
-            f"the daemon's LayerVariant accepts key(s) "
-            f"{sorted(rust_variant[1] - (swift_variant_declared or set()))} the app cannot decode",
+            f"the daemon's LayerVariant accepts "
+            f"{_named(rust_variant[1] - (swift_variant_declared or set()))} the app cannot decode",
         )
         swift_variant_emits = swift_encoded_keys(layer_variant, "LayerVariant")
         check(
@@ -333,8 +333,8 @@ def main() -> int:
             None
             if swift_variant_emits is None
             else bool(swift_variant_emits <= rust_variant[1]),
-            f"the app writes LayerVariant key(s) "
-            f"{sorted((swift_variant_emits or set()) - rust_variant[1])} the daemon has no field "
+            f"the app writes LayerVariant "
+            f"{_named((swift_variant_emits or set()) - rust_variant[1])} the daemon has no field "
             f"for; the value is discarded on read",
         )
 
@@ -352,15 +352,15 @@ def main() -> int:
         check(
             "config-keys-written",
             not (rust_config[0] - (swift_config or set())),
-            f"the daemon's HostConfig writes key(s) "
-            f"{sorted(rust_config[0] - (swift_config or set()))} the app's Config cannot "
+            f"the daemon's HostConfig writes "
+            f"{_named(rust_config[0] - (swift_config or set()))} the app's Config cannot "
             f"express, so a GUI save deletes them",
         )
         check(
             "config-keys-accepted",
             not (rust_config[1] - (swift_config or set())),
-            f"the daemon's HostConfig accepts key(s) "
-            f"{sorted(rust_config[1] - (swift_config or set()))} the app cannot decode",
+            f"the daemon's HostConfig accepts "
+            f"{_named(rust_config[1] - (swift_config or set()))} the app cannot decode",
         )
         swift_config_emits = swift_encoded_keys(models, "Config")
         check(
@@ -368,8 +368,8 @@ def main() -> int:
             None
             if rust_config is None or swift_config_emits is None
             else bool(swift_config_emits <= rust_config[1]),
-            f"the app writes Config key(s) "
-            f"{sorted((swift_config_emits or set()) - rust_config[1])} the daemon has no field "
+            f"the app writes Config "
+            f"{_named((swift_config_emits or set()) - rust_config[1])} the daemon has no field "
             f"for; the value is discarded on read and the setting is lost with no error",
         )
 
@@ -388,7 +388,7 @@ def main() -> int:
         check(
             "aux-keys",
             encoded <= rust_aux,
-            f"the app encodes aux key(s) {sorted(encoded - rust_aux)} the daemon's AuxKey does "
+            f"the app encodes {_named(encoded - rust_aux, 'aux key')} the daemon's AuxKey does "
             f"not have (it has {sorted(rust_aux)})",
         )
 
@@ -411,44 +411,38 @@ def main() -> int:
     live = {fid: detail for fid, detail in findings}
     stale = sorted(set(ALLOWLIST) - set(live))
     if stale:
-        _err(
-            f"{len(stale)} stale allowlist entr(ies) — the code was fixed but the exemption stayed"
+        err(
+            f"{TAG} {counted(len(stale), 'stale allowlist entry', 'stale allowlist entries')}: "
+            "the code was fixed but the exemption stayed"
         )
         for fid in stale:
-            _info(
+            info(
                 f"`{fid}` no longer occurs ({ALLOWLIST[fid]}); delete it from ALLOWLIST"
             )
         return 1
 
     unallowlisted = {fid: d for fid, d in live.items() if fid not in ALLOWLIST}
     if unallowlisted:
-        _err(
-            f"{len(unallowlisted)} disagreement(s) between the Swift model and the daemon's"
+        err(
+            f"{TAG} {counted(len(unallowlisted), 'disagreement')} between the Swift model and the daemon's"
         )
         for fid, detail in sorted(unallowlisted.items()):
-            _info(f"{fid}: {detail}")
-        _info("")
-        _info("The daemon is ground truth — it is what reads host.json and drives the")
-        _info(
-            "hardware. Fix the SWIFT side (ui/Sources/AntiknobUI/Core/), then re-run."
-        )
-        _info("If a disagreement is genuinely intended, add it to ALLOWLIST with the")
-        _info(
-            "reason; an entry that stops matching will then FAIL until you delete it."
-        )
+            info(f"{fid}: {detail}")
+        info("The daemon is ground truth — it is what reads host.json and drives the")
+        info("hardware. Fix the SWIFT side (ui/Sources/AntiknobUI/Core/), then re-run.")
+        info("If a disagreement is genuinely intended, add it to ALLOWLIST with the")
+        info("reason; an entry that stops matching will then FAIL until you delete it.")
         return 1
 
     if ALLOWLIST:
-        print(
-            f"✓ [swift-rust-parity] OK — {len(ALLOWLIST)} allowlisted disagreement(s) "
-            f"(ratchet in progress)",
-            file=sys.stderr,
+        ok(
+            f"{TAG} {counted(len(ALLOWLIST), 'allowlisted disagreement')} "
+            "(ratchet in progress)"
         )
     else:
-        print(
-            "✓ [swift-rust-parity] OK — Swift and the daemon agree on the whole "
-            "host.json model, allowlist EMPTY",
-            file=sys.stderr,
+        ok(
+            f"{TAG} Swift and the daemon agree on the whole host.json model, "
+            "allowlist EMPTY"
         )
     return 0
 

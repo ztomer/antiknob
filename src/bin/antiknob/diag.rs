@@ -39,8 +39,8 @@ pub fn run_listen(timeout_secs: u64, devices: &[String]) -> Result<()> {
         );
     } else {
         goh_tui::outln!(
-            "{START} Opening {} filtered device(s) for snooping...",
-            filters.len()
+            "{START} Opening {} for snooping...",
+            goh_tui::counted(filters.len(), "filtered device")
         );
     }
     // The whole snoop loop runs on the HID thread: `SnoopIface` holds live
@@ -51,7 +51,10 @@ pub fn run_listen(timeout_secs: u64, devices: &[String]) -> Result<()> {
             if filters.is_empty() {
                 goh_tui::outln!("{WARN} No supported devices detected on USB.");
             } else {
-                goh_tui::outln!("{WARN} No supported device matched the given VID:PID filter(s).");
+                goh_tui::outln!(
+                    "{WARN} No supported device matched the given VID:PID {}.",
+                    goh_tui::noun(filters.len(), "filter")
+                );
             }
             return Ok(());
         }
@@ -119,8 +122,8 @@ pub fn run_read_full() -> Result<()> {
         println!("        {}{}", hex.join(" "), note);
     }
     goh_tui::outln!(
-        "{OK} {} slot(s) read, {} of them configured (device state unchanged).",
-        table.len(),
+        "{OK} {} read, {} configured (device state unchanged).",
+        goh_tui::counted(table.len(), "slot"),
         bound
     );
     Ok(())
@@ -142,8 +145,8 @@ pub fn run_read_slots(slots_per_layer: u8, wide: bool) -> Result<()> {
         slots_per_layer.saturating_mul(DEVICE_LAYERS)
     };
     goh_tui::outln!(
-        "{START} Reading slot table ({} group(s), counters 1-{})...",
-        groups.len(),
+        "{START} Reading slot table ({}, counters 1-{})...",
+        goh_tui::counted(groups.len(), "group"),
         counters
     );
     device::with_device(move |dev| {

@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 # The house TUI: status lines print through it, not through hand-rolled markers.
-GOH="${GOH_DIR:-${GOH:-$HOME/Projects/gates_of_heck}}"
+GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
 # shellcheck source=/dev/null
 . "$GOH/tui/lib.sh"
 APP_DIR="${ROOT_DIR}/Antiknob.app"
@@ -79,7 +79,7 @@ info "Compiling Swift sources into Antiknob.app (v${VERSION} build ${BUILD})..."
 # never whatever PATH lists first): a swiftly 6.3.3 on PATH rejected this
 # package in release mode while the gate's Xcode 6.4 built it clean, and the
 # release ritual failed at its install step on a tree the gate had passed.
-. "${GOH_DIR:-${GOH:-$HOME/Projects/gates_of_heck}}/gates/swift_toolchain.sh"
+. "${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}/gates/swift_toolchain.sh"
 goh_swift_resolve
 info "swift: ${SWIFT} (${SWIFT_ORIGIN})"
 "${SWIFT}" build --package-path "${SCRIPT_DIR}" -c release \

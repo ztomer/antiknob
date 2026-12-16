@@ -229,8 +229,8 @@ fn main() -> Result<()> {
         return Ok(());
     }
     goh_tui::outln!(
-        "{START} Loaded {} host layer(s) (double-tap switch: {})",
-        cfg.layers.len(),
+        "{START} Loaded {} (double-tap switch: {})",
+        goh_tui::counted(cfg.layers.len(), "host layer"),
         cfg.double_tap_switch
     );
 

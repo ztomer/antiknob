@@ -166,7 +166,10 @@ pub(super) fn maybe_reload(tap: &mut TapEngine, watch: &mut ConfigWatch) {
         Some(cfg) => {
             let n = cfg.layers.len();
             tap.apply_config(cfg);
-            goh_tui::outln!("{START} Reloaded host config ({} layer(s)).", n);
+            goh_tui::outln!(
+                "{START} Reloaded host config ({}).",
+                goh_tui::counted(n, "layer")
+            );
         }
         None => goh_tui::outln!("{WARN} Host config changed but unreadable; keeping last-good."),
     }
@@ -182,7 +185,10 @@ fn force_reload(tap: &mut TapEngine, path: &Path) {
         Some(cfg) => {
             let n = cfg.layers.len();
             tap.apply_config(cfg);
-            goh_tui::outln!("{START} Reloaded host config ({} layer(s)).", n);
+            goh_tui::outln!(
+                "{START} Reloaded host config ({}).",
+                goh_tui::counted(n, "layer")
+            );
         }
         None => goh_tui::outln!("{WARN} Host config unreadable; keeping last-good."),
     }

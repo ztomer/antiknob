@@ -133,9 +133,9 @@ pub fn run_upload(file: Option<PathBuf>, layer: Option<u8>, knob_only: bool) -> 
             let idx = l as usize;
             if idx >= cfg.layers.len() {
                 anyhow::bail!(
-                    "Layer {} out of range (config has {} layer(s))",
+                    "Layer {} out of range (config has {})",
                     idx,
-                    cfg.layers.len()
+                    goh_tui::counted(cfg.layers.len(), "layer")
                 );
             }
             vec![idx]
@@ -143,8 +143,8 @@ pub fn run_upload(file: Option<PathBuf>, layer: Option<u8>, knob_only: bool) -> 
         None => (0..cfg.layers.len()).collect(),
     };
     goh_tui::outln!(
-        "{START} Flashing keymaps across {} layer(s)...",
-        selected.len()
+        "{START} Flashing keymaps across {}...",
+        goh_tui::counted(selected.len(), "layer")
     );
 
     // Packets are built before the device is touched: parse errors abort
@@ -232,14 +232,14 @@ fn report_flash_verdict(verdicts: &[(device::verify::SlotAddr, device::verify::S
         .count();
     match summarize(verdicts) {
         None => goh_tui::outln!(
-            "{OK} Configuration written and read back: {}/{} slot(s) confirmed.",
+            "{OK} Configuration written and read back: {} of {} confirmed.",
             confirmed,
-            verdicts.len()
+            goh_tui::counted(verdicts.len(), "slot")
         ),
         Some(problem) => {
             goh_tui::outln!(
-                "{WARN} Wrote {} slot(s); only {} read back as expected.",
-                verdicts.len(),
+                "{WARN} Wrote {}; only {} read back as expected.",
+                goh_tui::counted(verdicts.len(), "slot"),
                 confirmed
             );
             println!("        {problem}");
@@ -380,8 +380,8 @@ pub fn run_show_keys() {
 pub fn run_import_presets(out: Option<PathBuf>, force: bool) -> Result<()> {
     let (cfg, leds, warnings) = host::migrate::migrate_all_presets();
     goh_tui::outln!(
-        "{START} Migrated {} preset(s) to host layers.",
-        cfg.layers.len()
+        "{START} Migrated {} to host layers.",
+        goh_tui::counted(cfg.layers.len(), "preset")
     );
     println!("        Note: {}", host::migrate::REINTERPRET_NOTE);
     for w in &warnings {
@@ -423,8 +423,8 @@ pub fn run_list_apps() {
         }
     }
     goh_tui::outln!(
-        "{OK} {} app(s). Use bundle IDs in launchApp/quitApp actions.",
-        found.len()
+        "{OK} {}. Use bundle IDs in launchApp/quitApp actions.",
+        goh_tui::counted(found.len(), "app")
     );
 }
 

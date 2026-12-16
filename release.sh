@@ -28,8 +28,8 @@ GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
 # shellcheck source=/dev/null
 . "$GOH/lib/bash5.sh" || exit; goh_bash5 "$@"
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "${SCRIPT_DIR}"
+here="${BASH_SOURCE[0]%/*}"; [[ "${here}" != "${BASH_SOURCE[0]}" ]] || here=.
+cd "${here}"
 # shellcheck source=/dev/null # goh's tui/lib.sh: outside this repo
 . "${GOH}/tui/lib.sh"
 . tools/quietly.sh

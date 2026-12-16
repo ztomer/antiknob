@@ -26,7 +26,7 @@ GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
 APP="${1:-/Applications/ANTICATER.app}"
 WORK="${TMPDIR:-/tmp}/hidsnoop.$$"
 LOG="${HIDSNOOP_LOG:-${TMPDIR:-/tmp}/hidsnoop.txt}"
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HERE="${BASH_SOURCE[0]%/*}"; [[ "$HERE" != "${BASH_SOURCE[0]}" ]] || HERE=.
 
 [[ -d "$APP" ]] || die "no app bundle at $APP"
 command -v clang >/dev/null || die "clang is required to build the interposer"
@@ -41,8 +41,8 @@ COPY="$WORK/app.app"
 ditto "$APP" "$COPY" 2>/dev/null || true
 LIB="$(find "$COPY/Contents/Frameworks" -name 'libhidapi.*.dylib' -type f -print -quit)"
 [[ -n "$LIB" ]] || die "no bundled libhidapi found; is hidapi statically linked?"
-( cd "$(dirname "$LIB")" && ln -sf "$(basename "$LIB")" libhidapi.0.dylib \
-                          && ln -sf "$(basename "$LIB")" libhidapi.dylib )
+( cd "${LIB%/*}" && ln -sf "${LIB##*/}" libhidapi.0.dylib \
+                          && ln -sf "${LIB##*/}" libhidapi.dylib )
 
 info "building the x86_64 interposer"
 clang -arch x86_64 -dynamiclib -o "$WORK/hidlog.dylib" "$HERE/hidlog.c" "$LIB"

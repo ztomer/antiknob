@@ -7,7 +7,8 @@ description = "Native macOS Apple Silicon configuration utility for the Anticate
 license = "MIT OR Apache-2.0"
 # tray-icon 0.28 and muda 0.22 both declare rust-version 1.92; declared here
 # so a contributor on an older toolchain gets cargo's own error naming the
-# floor instead of a wall of type errors.
+# floor instead of a wall of type errors. house-lib declares 1.93, and cargo
+# names that too; this line follows in the next upgrade lane.
 rust-version = "1.92"
 
 [dependencies]
@@ -23,6 +24,12 @@ hidapi = "2.6"
 goh-tui = { git = "https://github.com/ztomer/gates_of_heck.git", rev = "2eb7526c855ddb6735ec238c4ea1b10fb7c04a1c" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# Every child process is built by house-lib's `spawn`: it finds a program by
+# stat and starts the absolute path, where a bare name costs one failed fork
+# per PATH entry before the one holding it. By release tag.
+house-lib = { git = "https://github.com/ztomer/house-lib", tag = "v0.3.0", version = "0.3.0" }
+# geteuid without `unsafe`, for the launchd domain (`gui/<uid>`).
+rustix = { version = "1.1", features = ["process"] }
 # 0.25, not 0.19: it carries the safe CGEventTap wrapper the daemon's
 # keyboard tap is built on, and unlike the rdev/cocoa chain it replaced it
 # pulls no `block`. One version of core-graphics in the graph, deliberately.

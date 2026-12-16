@@ -21,7 +21,8 @@ GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
 # shellcheck source=/dev/null # goh's tui/lib.sh: outside this repo; gates_of_heck lints it
 . "$GOH/tui/lib.sh"
 
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+here="${BASH_SOURCE[0]%/*}"; [[ "${here}" != "${BASH_SOURCE[0]}" ]] || here=.
+cd "${here}/.."; root="$PWD"; cd "$OLDPWD"   # [output-dir] is relative to the caller
 out="${1:-${GOH_CAPTURE_OUT:-}}"
 [[ -n "$out" ]] || die "name an output directory (or set GOH_CAPTURE_OUT)"
 

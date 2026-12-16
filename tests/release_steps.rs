@@ -4,12 +4,13 @@
 //! red release named the step and nothing else. Its quiet steps run through
 //! `tools/quietly.sh` now: silent when they pass, shown whole when they fail.
 
-use std::process::Command;
+use house_lib::spawn::{command, Terminal};
 
 /// Run one planted step through `quietly`: its status, stdout and stderr.
 fn quietly(step: &str) -> (Option<i32>, String, String) {
     let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/quietly.sh");
-    let out = Command::new("bash")
+    let out = command("bash", Terminal::Handover)
+        .expect("resolve bash")
         .args(["-euc", ". \"$0\"; quietly bash -c \"$1\"", script, step])
         .output()
         .expect("run bash");

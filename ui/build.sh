@@ -6,8 +6,9 @@ GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
 # shellcheck source=/dev/null
 . "$GOH/lib/bash5.sh" || exit; goh_bash5 "$@"
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+here="${BASH_SOURCE[0]%/*}"; [[ "${here}" != "${BASH_SOURCE[0]}" ]] || here=.
+cd "${here}"; SCRIPT_DIR="${PWD}"; cd "${OLDPWD}"
+ROOT_DIR="${SCRIPT_DIR%/*}"
 
 # The house TUI: status lines print through it, not through hand-rolled markers.
 # shellcheck source=/dev/null

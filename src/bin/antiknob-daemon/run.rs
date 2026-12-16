@@ -14,6 +14,7 @@ use goh_tui::{OK, START, WARN};
 use super::synth::synthesize;
 use super::tray::{TrayAction, TrayUi};
 use crate::keytap::{self, KeyEvent};
+use crate::programs::open;
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, RecvTimeoutError};
@@ -195,14 +196,9 @@ pub(super) fn apply_tray_action(
             false
         }
         TrayAction::OpenSettings => {
-            let _ = std::process::Command::new("open")
-                .args(["-b", "com.antiknob.app"])
-                .spawn()
-                .or_else(|_| {
-                    std::process::Command::new("open")
-                        .arg("/Applications/Antiknob/Antiknob.app")
-                        .spawn()
-                });
+            let _ = open(&["-b", "com.antiknob.app"])
+                .and_then(|mut app| app.spawn())
+                .or_else(|_| open(&["/Applications/Antiknob/Antiknob.app"])?.spawn());
             false
         }
         TrayAction::ReloadNow => {

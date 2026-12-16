@@ -15,16 +15,17 @@
 //! without them it exits 2 with an honest message. GUI and CLI stay
 //! completely TCC-free: all permission needs live in this binary alone.
 
-use antiknob::policy::{BOOTOUT_POLLS, BOOTOUT_POLL_MS};
 use anyhow::{Context, Result};
 use clap::Parser;
-use goh_tui::{OK, START, WARN};
-use std::path::{Path, PathBuf};
+use goh_tui::{START, WARN};
+use std::path::PathBuf;
 
 mod active;
+mod agent;
 mod hold_recorder;
 mod keytap;
 mod permissions;
+mod programs;
 mod run;
 mod synth;
 mod tray;
@@ -108,96 +109,10 @@ struct LoginItemFlags {
     uninstall_login_item: bool,
 }
 
-fn user_domain() -> Result<String> {
-    let out = std::process::Command::new("id").arg("-u").output()?;
-    if !out.status.success() {
-        anyhow::bail!("could not determine uid via `id -u`");
-    }
-    Ok(format!(
-        "gui/{}",
-        String::from_utf8_lossy(&out.stdout).trim()
-    ))
-}
-
 fn home_dir() -> Result<PathBuf> {
     std::env::var("HOME")
         .context("HOME is not set")
         .map(PathBuf::from)
-}
-
-/// True while launchd still knows about the label.
-fn agent_is_loaded(target: &str) -> bool {
-    std::process::Command::new("launchctl")
-        .args(["print", target])
-        .output()
-        .is_ok_and(|o| o.status.success())
-}
-
-/// Unload the agent and wait for launchd to actually let go.
-///
-/// `bootout` returns before the job is gone, and a `bootstrap` issued into
-/// that gap fails with a bare "5: Input/output error" -- which reads like a
-/// broken plist and is really just impatience. Poll instead of sleeping a
-/// guessed interval, and give up loudly rather than bootstrapping into a
-/// domain that still holds the label.
-fn bootout_and_wait(target: &str) {
-    let _ = std::process::Command::new("launchctl")
-        .args(["bootout", target])
-        .output();
-    for _ in 0..BOOTOUT_POLLS {
-        if !agent_is_loaded(target) {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(BOOTOUT_POLL_MS));
-    }
-}
-
-fn install_login_item(config_path: &Path) -> Result<()> {
-    use antiknob::host::login_item;
-    let home = home_dir()?;
-    let exe = login_item::preferred_executable(&std::env::current_exe()?);
-    let plist_path = login_item::install(&home, &exe, config_path)?;
-    goh_tui::outln!("{START} Login item will start {}.", exe.display());
-    goh_tui::outln!("{START} Wrote {}.", plist_path.display());
-    let domain = user_domain()?;
-    let target = format!("{}/{}", domain, login_item::AGENT_LABEL);
-    // Loading an already-loaded agent fails; unload first for idempotence.
-    bootout_and_wait(&target);
-    let load = std::process::Command::new("launchctl")
-        .args(["bootstrap", &domain])
-        .arg(&plist_path)
-        .output()?;
-    if !load.status.success() {
-        anyhow::bail!(
-            "launchctl bootstrap failed: {}\n\
-             The agent is written at {}; `launchctl bootstrap {} {}` retries it.",
-            String::from_utf8_lossy(&load.stderr).trim(),
-            plist_path.display(),
-            domain,
-            plist_path.display()
-        );
-    }
-    goh_tui::outln!(
-        "{OK} Login item installed and loaded ({}).",
-        login_item::AGENT_LABEL
-    );
-    Ok(())
-}
-
-fn uninstall_login_item() -> Result<()> {
-    use antiknob::host::login_item;
-    let home = home_dir()?;
-    let domain = user_domain()?;
-    let target = format!("{}/{}", domain, login_item::AGENT_LABEL);
-    let _ = std::process::Command::new("launchctl")
-        .args(["bootout", &target])
-        .output();
-    if login_item::uninstall(&home)? {
-        goh_tui::outln!("{OK} Login item removed.");
-    } else {
-        goh_tui::outln!("{OK} No login item was installed.");
-    }
-    Ok(())
 }
 
 fn main() -> Result<()> {
@@ -220,12 +135,12 @@ fn main() -> Result<()> {
     }
 
     if cli.login_item.uninstall_login_item {
-        uninstall_login_item()?;
+        agent::uninstall(&programs::run, &home_dir()?)?;
         return Ok(());
     }
     let cfg = load_or_default(&config_path)?;
     if cli.login_item.install_login_item {
-        install_login_item(&config_path)?;
+        agent::install(&programs::run, &home_dir()?, &config_path)?;
         return Ok(());
     }
     goh_tui::outln!(

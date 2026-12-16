@@ -6,16 +6,19 @@ GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
 # shellcheck source=/dev/null
 . "$GOH/lib/bash5.sh" || exit; goh_bash5 "$@"
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "${SCRIPT_DIR}"
+here="${BASH_SOURCE[0]%/*}"; [[ "${here}" != "${BASH_SOURCE[0]}" ]] || here=.
+cd "${here}"
+SCRIPT_DIR="${PWD}"
 
 # The house TUI: status lines print through it, not through hand-rolled markers.
 # shellcheck source=/dev/null
 . "$GOH/tui/lib.sh"
 
 DEST_DIR="${1:-/Applications/Antiknob}"
-TARGET_DIR="$(cargo metadata --locked --format-version 1 | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
-PKG_VERSION="$(cargo metadata --locked --format-version 1 | python3 -c 'import json, sys; print([p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "antiknob"][0])')"
+# One read of the manifest gives both: the build directory, then the version.
+BUILD_FACTS="$(cargo metadata --locked --format-version 1 \
+    | jq -er '.target_directory, (.packages[] | select(.name == "antiknob") | .version)')"
+{ read -r TARGET_DIR; read -r PKG_VERSION; } <<<"${BUILD_FACTS}"
 PKG_BUILD="$(git rev-list --count HEAD)"
 
 # TCC remembers an Accessibility grant against the binary's designated
@@ -151,7 +154,7 @@ step "Start at login with: ${DAEMON_EXE} --install-login-item"
 # pane will not let anyone add, so the grant had nowhere to land. The agent
 # now starts the bundle, which the pane lists by name.
 LOGIN_ITEM="com.antiknob.daemon"
-if launchctl print "gui/$(id -u)/${LOGIN_ITEM}" >/dev/null 2>&1; then
+if launchctl print "gui/${EUID}/${LOGIN_ITEM}" >/dev/null 2>&1; then
     info "Restarting the login-item daemon on the new build..."
     "${DAEMON_EXE}" --install-login-item
     sleep 2
@@ -167,24 +170,22 @@ fi
 # Asked THROUGH THE CLI, which resolves the socket the daemon serves
 # (`api::default_socket_path`). This used to `nc` a /tmp symlink that was
 # routinely absent, and said "not running" about a daemon that was up.
+#
+# Sets the variable named by $1 to tap, refused, down or unknown.
 daemon_state() {
-    "${DEST_DIR}/bin/antiknob" status --json 2>/dev/null | python3 -c '
-import json, sys
-try:
-    d = json.load(sys.stdin).get("daemon", {})
-except ValueError:
-    print("unknown"); sys.exit()
-if not d.get("answering"):
-    print("down")
-elif d.get("tap_active") is True:
-    print("tap")
-else:
-    print("refused")' || echo unknown
+    local -n state_out=$1
+    state_out="$("${DEST_DIR}/bin/antiknob" status --json 2>/dev/null | jq -r '
+        (.daemon // {})
+        | if .answering | not then "down"
+          elif .tap_active == true then "tap"
+          else "refused" end' 2>/dev/null)" || state_out=unknown
+    # No output at all is not an answer either.
+    state_out="${state_out:-unknown}"
 }
 # The login item was just restarted; give it a few seconds to bind.
 STATE="down"
 for _ in 1 2 3 4 5 6 7 8 9 10; do
-    STATE="$(daemon_state)"
+    daemon_state STATE
     [[ "${STATE}" == "down" ]] || break
     sleep 1
 done

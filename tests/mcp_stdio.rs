@@ -13,10 +13,11 @@
 //! on and the exit, so one session carries every check of the wire; the
 //! server's decisions are `src/api/mcp_tests.rs`, in process.
 
+use house_lib::spawn::{command, Terminal};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
@@ -53,13 +54,16 @@ impl Session {
         wire.layers[0].name = "Wire".to_string();
         std::fs::write(&config, wire.to_json_pretty()).unwrap();
         let (bin, lead): (&str, &[&str]) = match host {
+            // spawn-ok(SP3 subject=one_session_speaks_the_whole_protocol_and_ends_at_eof): the stdio server process an MCP host starts is the subject
             Host::Cli => (env!("CARGO_BIN_EXE_antiknob"), &["mcp", "--config"]),
             Host::Daemon => (
+                // spawn-ok(SP3 subject=the_daemon_binary_serves_the_same_tools): the daemon binary's own wiring of that server is the subject
                 env!("CARGO_BIN_EXE_antiknob-daemon"),
                 &["--mcp", "--config"],
             ),
         };
-        let mut child = Command::new(bin)
+        let mut child = command(bin, Terminal::Handover)
+            .expect("resolve the server binary")
             .args(lead)
             .arg(&config)
             .args(extra)

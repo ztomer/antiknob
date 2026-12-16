@@ -65,6 +65,7 @@ fn shellexpand(path: &str) -> String {
 
 #[cfg(target_os = "macos")]
 mod mac {
+    use crate::programs::open;
     use antiknob::host::MouseButton;
     use core_graphics::event::{CGEvent, CGEventFlags, CGEventTapLocation, ScrollEventUnit};
     use core_graphics::event::{CGEventType, CGMouseButton};
@@ -207,9 +208,8 @@ mod mac {
     /// Launch via Launch Services (`open -b`): identical behavior to the
     /// block-based `NSWorkspace` API without its completion-handler plumbing.
     pub fn ws_launch(bundle_id: &str) -> bool {
-        std::process::Command::new("open")
-            .args(["-b", bundle_id])
-            .status()
+        open(&["-b", bundle_id])
+            .and_then(|mut app| app.status())
             .is_ok_and(|s| s.success())
     }
 
@@ -245,5 +245,14 @@ mod mac {
             n += 1;
         }
         n
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The real `open`, asked for an app no machine has: it starts nothing.
+    #[test]
+    fn launching_an_app_that_is_not_installed_is_a_failure() {
+        assert!(!super::mac::ws_launch("com.antiknob.no-such-app"));
     }
 }

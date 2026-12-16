@@ -11,6 +11,36 @@
       "reason": "startup: the next statements build the event tap and serve the real socket, so only a running daemon reaches it"
     },
     {
+      "file": "src/bin/antiknob-daemon/main.rs",
+      "text": "agent::uninstall(&programs::run, &home_dir()?)?;",
+      "reason": "loads or unloads the real login item; agent::install and agent::uninstall are tested against a recorded launchctl"
+    },
+    {
+      "file": "src/bin/antiknob-daemon/main.rs",
+      "text": "agent::install(&programs::run, &home_dir()?, &config_path)?;",
+      "reason": "loads or unloads the real login item; agent::install and agent::uninstall are tested against a recorded launchctl"
+    },
+    {
+      "file": "src/bin/antiknob-daemon/permissions.rs",
+      "text": "let _ = open(&[ACCESSIBILITY_PANE]).and_then(|mut pane| pane.status());",
+      "reason": "opens a window on the user's desktop; the command it starts is programs::open, which is tested"
+    },
+    {
+      "file": "src/bin/antiknob-daemon/run.rs",
+      "text": "let _ = open(&[\"-b\", \"com.antiknob.app\"])",
+      "reason": "opens a window on the user's desktop; the command it starts is programs::open, which is tested"
+    },
+    {
+      "file": "src/bin/antiknob-daemon/run.rs",
+      "text": ".and_then(|mut app| app.spawn())",
+      "reason": "opens a window on the user's desktop; the command it starts is programs::open, which is tested"
+    },
+    {
+      "file": "src/bin/antiknob-daemon/run.rs",
+      "text": ".or_else(|_| open(&[\"/Applications/Antiknob/Antiknob.app\"])?.spawn());",
+      "reason": "opens a window on the user's desktop; the command it starts is programs::open, which is tested"
+    },
+    {
       "file": "src/bin/antiknob-daemon/synth.rs",
       "text": "println!(",
       "reason": "printed after the running applications were asked to quit, which no test may do"
@@ -44,11 +74,6 @@
       "file": "src/bin/antiknob/binding.rs",
       "text": "goh_tui::counted(steps, \"action\")",
       "reason": "printed only after a write to the knob read back as sent; no test may write to a device, and the plan and the refusals before it are tested in plan_tests.rs"
-    },
-    {
-      "file": "src/bin/antiknob/cmds.rs",
-      "text": "goh_tui::outln!(\"{}\", flash_report(&written.verdicts));",
-      "reason": "printed only after a write to the knob read back as sent; no test may write to a device, and the plan and the refusals before it are tested in plan_tests.rs; flash_report itself is tested there"
     },
     {
       "file": "src/bin/antiknob/call.rs",
@@ -94,6 +119,11 @@
       "file": "src/bin/antiknob/call.rs",
       "text": "None => antiknob::host::default_config_path()?,",
       "reason": "mcp with no --config serves the user's own host.json; tests/mcp_stdio.rs runs the same arm with a config of its own"
+    },
+    {
+      "file": "src/bin/antiknob/cmds.rs",
+      "text": "goh_tui::outln!(\"{}\", flash_report(&written.verdicts));",
+      "reason": "printed only after a write to the knob read back as sent; no test may write to a device, and the plan and the refusals before it are tested in plan_tests.rs; flash_report itself is tested there"
     },
     {
       "file": "src/bin/antiknob/diag.rs",

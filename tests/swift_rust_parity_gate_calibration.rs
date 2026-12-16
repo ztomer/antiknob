@@ -15,8 +15,8 @@
 //!
 //! Split from `swift_rust_model_parity.rs` for the file-length gate.
 
+use house_lib::spawn::{command, Terminal};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const GATE: &str = "tools/check_swift_rust_model_parity.py";
 
@@ -235,7 +235,8 @@ fn the_gate_names_every_drift_and_passes_the_real_tree() {
 
     let sent = dir.join("rows.json");
     std::fs::write(&sent, serde_json::to_vec(&rows).expect("rows")).expect("write the rows");
-    let out = Command::new("python3")
+    let out = command("python3", Terminal::Handover)
+        .expect("resolve python3")
         .args(["-c", DRIVER])
         .arg(repo_root().join(GATE))
         .stdin(std::fs::File::open(&sent).expect("read the rows"))
@@ -319,7 +320,8 @@ fn a_stale_allowlist_entry_fails() {
     let seeded_path = dir.join("seeded_gate.py");
     std::fs::write(&seeded_path, seeded).expect("write the seeded gate");
 
-    let out = Command::new("python3")
+    let out = command("python3", Terminal::Handover)
+        .expect("resolve python3")
         .arg(&seeded_path)
         .env("ANTIKNOB_PARITY_ROOT", &dir)
         .output()

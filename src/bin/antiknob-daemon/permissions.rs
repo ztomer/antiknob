@@ -35,6 +35,7 @@ pub fn open_accessibility_pane() {}
 #[cfg(target_os = "macos")]
 mod mac {
     use super::Grants;
+    use crate::programs::open;
     use core_foundation::base::{Boolean, TCFType};
     use core_foundation::boolean::CFBoolean;
     use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
@@ -89,10 +90,11 @@ mod mac {
         });
     }
 
+    const ACCESSIBILITY_PANE: &str =
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
+
     /// Open the Accessibility pane directly (the menu bar's way out).
     pub fn open_accessibility_pane() {
-        let _ = std::process::Command::new("open")
-            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
-            .status();
+        let _ = open(&[ACCESSIBILITY_PANE]).and_then(|mut pane| pane.status());
     }
 }

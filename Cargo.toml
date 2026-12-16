@@ -5,10 +5,10 @@ edition = "2021"
 authors = ["Tomer Zaidentein <ztomer@gmail.com>"]
 description = "Native macOS Apple Silicon configuration utility for the Anticater VK01 Knob"
 license = "MIT OR Apache-2.0"
-# tray-icon 0.26 and muda 0.21 both declare rust-version 1.90 (1.92 on
-# Linux); declared here so a contributor on an older toolchain gets cargo's
-# own error naming the floor instead of a wall of type errors.
-rust-version = "1.90"
+# tray-icon 0.28 and muda 0.22 both declare rust-version 1.92; declared here
+# so a contributor on an older toolchain gets cargo's own error naming the
+# floor instead of a wall of type errors.
+rust-version = "1.92"
 
 [dependencies]
 hidapi = "2.6"
@@ -40,18 +40,18 @@ serde_json = "1.0"
 # bridge, since 2026-10-14: serde_yaml_ng reached the unmaintained
 # unsafe-libyaml (RUSTSEC-2024-0449). saphyr-parser is direct only because
 # saphyr does not re-export the Parser that turns off early scalar parsing.
-saphyr = "0.3.3"
-saphyr-parser = "0.3.3"
+saphyr = "0.4.1"
+saphyr-parser = "0.4.1"
 plist = "1.0"
-# tray-icon 0.26 + muda 0.21 bump as ONE change: tray-icon 0.26 takes
-# muda ^0.21 in `with_menu`, so bumping either alone puts two majors of
+# tray-icon 0.28 + muda 0.22 bump as ONE change: tray-icon 0.28 takes
+# muda ^0.22 in `with_menu`, so bumping either alone puts two majors of
 # muda in the graph and does not compile. `default-features = false`
 # stays because it is correct on macOS, where every tray-icon/muda edge
 # is unconditional and cfg(target_os = "macos")-targeted — and its
 # justification got stronger: the `libxdo` feature we used to suppress
 # no longer exists upstream at all.
-tray-icon = { version = "0.26", default-features = false }
-muda = { version = "0.21", default-features = false }
+tray-icon = { version = "0.28", default-features = false }
+muda = { version = "0.22", default-features = false }
 clap = { version = "4.5", features = ["derive"] }
 anyhow = "1.0"
 # The MCP server (src/api/mcp.rs) is rmcp, the official Rust SDK, since
@@ -59,7 +59,7 @@ anyhow = "1.0"
 # upstream's to keep. `server` + `transport-io` only -- the tool table is
 # GENERATED from the registry at run time, so there is nothing for the
 # `macros` feature's compile-time `#[tool]` router to attach to.
-rmcp = { version = "3.7", default-features = false, features = ["server", "transport-io"] }
+rmcp = { version = "3.15", default-features = false, features = ["server", "transport-io"] }
 # rmcp is async; the rest of antiknob is not. The runtime is built in
 # `run_mcp_server` and lives only as long as the MCP session.
 tokio = { version = "1", default-features = false, features = ["rt", "io-std", "io-util"] }

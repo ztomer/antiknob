@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Install Antiknob CLI, GUI app, and menu-bar daemon to /Applications/Antiknob
 set -euo pipefail
+GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
+# bash >= 5, never Apple's 3.2 (goh lib/bash5.sh): re-execs under one, or dies naming the fix.
+# shellcheck source=/dev/null
+. "$GOH/lib/bash5.sh" || exit; goh_bash5 "$@"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
 
 # The house TUI: status lines print through it, not through hand-rolled markers.
-GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
 # shellcheck source=/dev/null
 . "$GOH/tui/lib.sh"
 

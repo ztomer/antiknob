@@ -236,3 +236,38 @@ fn no_source_names_the_socket_path_but_its_one_owner_per_language() {
     }
     assert!(offenders.is_empty(), "{offenders:#?}");
 }
+
+/// Apple's bash is 3.2. A script that runs on it fails far from the cause,
+/// so each starts with goh's guard, before it changes anything: it runs
+/// again under bash 5, or stops naming the fix.
+#[test]
+fn every_script_starts_with_the_bash_5_guard() {
+    const START: [&str; 3] = [
+        "set -euo pipefail",
+        r#"GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}""#,
+        r#". "$GOH/lib/bash5.sh" || exit; goh_bash5 "$@""#,
+    ];
+    let mut scripts = read_tree("tools", &["sh"]);
+    scripts.extend(read_tree("ui", &["sh"]));
+    for entry in std::fs::read_dir(root()).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        if Path::new(&name).extension().is_some_and(|e| e == "sh") {
+            scripts.extend(read_tree(&name, &["sh"]));
+        }
+    }
+    // Sourced, so the script that sources it has run the guard.
+    scripts.retain(|s| s.rel != "tools/quietly.sh");
+    assert!(scripts.len() >= 8, "only {} scripts found", scripts.len());
+    let unguarded: Vec<&str> = scripts
+        .iter()
+        .filter(|s| {
+            !s.text
+                .lines()
+                .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                .take(START.len())
+                .eq(START)
+        })
+        .map(|s| s.rel.as_str())
+        .collect();
+    assert!(unguarded.is_empty(), "no guard first in {unguarded:?}");
+}

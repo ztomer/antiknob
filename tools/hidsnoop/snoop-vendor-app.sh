@@ -16,8 +16,10 @@
 #
 # Then drive the app; every hid_write and hid_read_timeout is logged.
 set -euo pipefail
-
 GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
+# bash >= 5, never Apple's 3.2 (goh lib/bash5.sh): re-execs under one, or dies naming the fix.
+# shellcheck source=/dev/null
+. "$GOH/lib/bash5.sh" || exit; goh_bash5 "$@"
 # shellcheck source=/dev/null
 . "$GOH/tui/lib.sh"
 

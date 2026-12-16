@@ -15,8 +15,10 @@
 # pins the leaf's own hash, so trusting it as a root would buy nothing and
 # cost a change to the user's trust settings.
 set -euo pipefail
-
 GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
+# bash >= 5, never Apple's 3.2 (goh lib/bash5.sh): re-execs under one, or dies naming the fix.
+# shellcheck source=/dev/null
+. "$GOH/lib/bash5.sh" || exit; goh_bash5 "$@"
 # shellcheck source=/dev/null
 . "$GOH/tui/lib.sh"
 

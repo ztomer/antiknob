@@ -20,8 +20,10 @@
 # rulings and refused the v0.130.0 pin push on RUSTSEC-2026-0543 (chrono via
 # rmcp), which the gate's own audit had passed.
 set -euo pipefail
-
 GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
+# bash >= 5, never Apple's 3.2 (goh lib/bash5.sh): re-execs under one, or dies naming the fix.
+# shellcheck source=/dev/null
+. "$GOH/lib/bash5.sh" || exit; goh_bash5 "$@"
 # shellcheck source=/dev/null
 . "$GOH/tui/lib.sh"
 

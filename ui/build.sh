@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Build Antiknob.app — the native macOS SwiftUI configurator for Anticater VK01 Knob.
 set -euo pipefail
+GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
+# bash >= 5, never Apple's 3.2 (goh lib/bash5.sh): re-execs under one, or dies naming the fix.
+# shellcheck source=/dev/null
+. "$GOH/lib/bash5.sh" || exit; goh_bash5 "$@"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 # The house TUI: status lines print through it, not through hand-rolled markers.
-GOH="${GOH_DIR:-${GOH:-$HOME/.local/share/goh/root}}"
 # shellcheck source=/dev/null
 . "$GOH/tui/lib.sh"
 APP_DIR="${ROOT_DIR}/Antiknob.app"

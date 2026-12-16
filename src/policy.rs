@@ -51,7 +51,38 @@ pub const LOOP_TICK_MS: u64 = 50;
 /// then the key), so the whole chord lands well inside this; a person's
 /// lone modifier press is replayed when it runs out, or at once when any
 /// other key arrives. Paced by the hold-expiry loop, `MOD_HOLD_TICK_MS`.
+///
+/// Set from `HOLD_READING`: twice the 99th percentile gap, rounded up to the
+/// next tick, which also leaves a quarter above the longest gap seen. Shorter
+/// leaks a late chord's modifier; longer only delays a person's keystroke.
+/// Take a new reading (`antiknob hold-gaps`) before moving either.
 pub const MOD_HOLD_MS: u64 = 60;
+
+/// What the hold instrument recorded, in microseconds: first modifier press
+/// to F-key, over every slot chord in the log.
+#[derive(Debug, Clone, Copy)]
+pub struct HoldReading {
+    pub date: &'static str,
+    pub chords: usize,
+    pub p50_us: u64,
+    pub p95_us: u64,
+    pub p99_us: u64,
+    pub max_us: u64,
+}
+
+/// `antiknob hold-gaps` on a knob in daily use, hold at 60 ms. A gap longer
+/// than the hold in force cannot appear here: it is logged as an expiry,
+/// beside every modifier a person pressed alone (15012 of them), so `max_us`
+/// is the longest gap CAUGHT. The bound therefore rests on the percentile,
+/// and may not be cut down to the maximum.
+pub const HOLD_READING: HoldReading = HoldReading {
+    date: "2026-12-16",
+    chords: 167,
+    p50_us: 419,
+    p95_us: 6_868,
+    p99_us: 28_663,
+    max_us: 40_275,
+};
 
 /// Poll interval of the hold-expiry loop, in milliseconds. Finer than
 /// `LOOP_TICK_MS` because a held modifier is a person's keystroke waiting.
@@ -142,3 +173,23 @@ pub const PROBE_RESTORE_ATTEMPTS: u64 = 5;
 pub const WIDE_GROUP_FIRST: u8 = 0x00;
 pub const WIDE_GROUP_LAST: u8 = 0x40;
 pub const WIDE_COUNTERS: u8 = 8;
+
+#[cfg(test)]
+mod tests {
+    use super::{HOLD_READING, MOD_HOLD_MS, MOD_HOLD_TICK_MS};
+
+    /// The hold is what the recorded gaps say it is: twice the 99th
+    /// percentile, up to the next tick, and clear of the longest gap.
+    #[test]
+    fn the_modifier_hold_follows_from_the_recorded_gaps() {
+        let r = HOLD_READING;
+        assert!(r.chords >= 100, "a 99th percentile needs 100 chords: {r:?}");
+        assert!(
+            r.p50_us <= r.p95_us && r.p95_us <= r.p99_us && r.p99_us <= r.max_us,
+            "{r:?}"
+        );
+        let derived = (2 * r.p99_us).div_ceil(MOD_HOLD_TICK_MS * 1000) * MOD_HOLD_TICK_MS;
+        assert_eq!(MOD_HOLD_MS, derived, "{r:?}");
+        assert!(MOD_HOLD_MS * 1000 * 4 >= r.max_us * 5, "{r:?}");
+    }
+}

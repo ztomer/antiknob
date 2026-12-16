@@ -1,11 +1,11 @@
 //! What the slot-chord modifier hold actually costs (AK.HOLDMEASURE).
 //!
-//! `policy::MOD_HOLD_MS` is a guess that the knob's zero-delay chord chain
-//! lands inside the hold. This module is the instrument that replaces the
-//! guess with data: the grab tap reports, for every slot chord, the gap
-//! between the chord's FIRST modifier press and its F-key, and every hold
-//! that ran out with no chord. The daemon appends those to a small bounded
-//! file; `antiknob hold-gaps` reads it back as a distribution.
+//! `policy::MOD_HOLD_MS` must outlast the knob's zero-delay chord chain. It
+//! is set from what this module records (`policy::HOLD_READING`): the grab
+//! tap reports, for every slot chord, the gap between the chord's FIRST
+//! modifier press and its F-key, and every hold that ran out with no chord.
+//! The daemon appends those to a small bounded file; `antiknob hold-gaps`
+//! reads it back as a distribution.
 //!
 //! Privacy: a record is a slot ordinal (0..=4, a position in
 //! `Gesture::ALL`) and a gap in microseconds, or a bare expiry marker. A

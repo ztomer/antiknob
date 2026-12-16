@@ -6,7 +6,7 @@
 //! read back; `bind-slots`, the daemon's `bind_slots` and its keymap flash
 //! did not, and each printed a count of packets sent as though it were a
 //! count of slots changed. Every slot write now goes through here, so the
-//! read-back is not a choice a caller can forget (`tests/slot_write_confirmed.rs`
+//! read-back is not a choice a caller can forget (`tests/source_rules.rs`
 //! fails on a commit sent from anywhere else).
 
 use super::verify::{summarize, verify, SlotAddr, SlotVerdict};

@@ -62,7 +62,6 @@ mod tests {
 
         let server =
             SocketServer::start(sock.clone(), ApiContext::new(dir.join("h.json"), None)).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(100));
         let up = daemon_report(&sock);
         assert_eq!(up["answering"], true, "{up}");
         assert_eq!(up["tap_active"], false, "{up}");
@@ -80,7 +79,6 @@ mod tests {
 
         let ctx = ApiContext::new(cfg_path, None);
         let server = SocketServer::start(sock_path.clone(), ctx).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(100));
 
         let resp = call_daemon_socket(&sock_path, &Command::GetStatus {}).unwrap();
         assert!(resp["connected"].is_boolean());
@@ -118,7 +116,6 @@ mod tests {
 
         let ctx = ApiContext::new(cfg_path, None);
         let server = SocketServer::start(sock_path.clone(), ctx).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(100));
 
         let handles: Vec<_> = (0..8)
             .map(|i| {

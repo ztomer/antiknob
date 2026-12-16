@@ -8,6 +8,10 @@
 //!
 //! No test calls a tool that writes to hardware: the tools used are the
 //! ones that answer without a device (or refuse before touching one).
+//!
+//! What a process is needed for is the wire, the arguments each binary passes
+//! on and the exit, so one session carries every check of the wire; the
+//! server's decisions are `src/api/mcp_tests.rs`, in process.
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
@@ -35,11 +39,7 @@ struct Session {
 
 impl Session {
     fn start(name: &str) -> Self {
-        Self::start_with(name, &[])
-    }
-
-    fn start_with(name: &str, extra: &[&str]) -> Self {
-        Self::start_on(Host::Cli, name, extra)
+        Self::start_on(Host::Cli, name, &[])
     }
 
     fn start_on(host: Host, name: &str, extra: &[&str]) -> Self {
@@ -48,11 +48,10 @@ impl Session {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let config = dir.join("host.json");
-        std::fs::write(
-            &config,
-            antiknob::host::HostConfig::default_config().to_json_pretty(),
-        )
-        .unwrap();
+        // A name of its own, so a server that read any other config shows.
+        let mut wire = antiknob::host::HostConfig::default_config();
+        wire.layers[0].name = "Wire".to_string();
+        std::fs::write(&config, wire.to_json_pretty()).unwrap();
         let (bin, lead): (&str, &[&str]) = match host {
             Host::Cli => (env!("CARGO_BIN_EXE_antiknob"), &["mcp", "--config"]),
             Host::Daemon => (
@@ -148,61 +147,8 @@ fn text_of(resp: &Value) -> &str {
         .unwrap_or_else(|| panic!("no text content in {resp}"))
 }
 
-#[test]
-fn initialize_answers_with_the_server_identity_and_a_tools_capability() {
-    let mut s = Session::start("init");
-    let r = s.initialize("2025-06-18");
-    assert_eq!(r["jsonrpc"], "2.0");
-    assert_eq!(r["id"], 1);
-    assert_eq!(r["result"]["serverInfo"]["name"], "antiknob");
-    assert_eq!(
-        r["result"]["serverInfo"]["version"],
-        env!("CARGO_PKG_VERSION")
-    );
-    assert!(r["result"]["capabilities"]["tools"].is_object());
-}
-
-#[test]
-fn initialize_echoes_every_version_that_has_a_handshake() {
-    for version in ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"] {
-        let mut s = Session::start("echo");
-        let r = s.initialize(version);
-        assert_eq!(r["result"]["protocolVersion"], version, "{r}");
-    }
-}
-
-#[test]
-fn initialize_with_an_unknown_version_answers_a_version_the_server_speaks() {
-    let mut s = Session::start("unknown");
-    let r = s.initialize("2099-01-01");
-    let v = r["result"]["protocolVersion"].as_str().expect("a version");
-    assert!(
-        ["2025-11-25", "2026-07-28"].contains(&v),
-        "an unknown version negotiates to the newest the server speaks, got {v}"
-    );
-}
-
-#[test]
-fn ping_answers_an_empty_result() {
-    let mut s = Session::start("ping");
-    s.initialize("2025-06-18");
-    let r = s.call(2, "ping", json!({}));
-    assert_eq!(r["id"], 2);
-    assert_eq!(r["result"], json!({}));
-}
-
-#[test]
-fn a_notification_gets_no_reply() {
-    let mut s = Session::start("notify");
-    s.initialize("2025-06-18");
-    s.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
-    // If the notification were answered, that answer would arrive first.
-    let r = s.call(7, "ping", json!({}));
-    assert_eq!(r["id"], 7);
-}
-
-fn listed(s: &mut Session) -> Vec<Value> {
-    let r = s.call(2, "tools/list", json!({}));
+fn listed(s: &mut Session, id: u64) -> Vec<Value> {
+    let r = s.call(id, "tools/list", json!({}));
     r["result"]["tools"]
         .as_array()
         .expect("tools array")
@@ -228,75 +174,141 @@ fn registry_names(destructive: bool) -> Vec<String> {
     v
 }
 
+/// One host's whole conversation. A tool is called before anything is listed,
+/// and again after every refusal: a server that needs the listing first, or
+/// that a refusal breaks, fails here.
 #[test]
-fn tools_list_is_the_registry_with_a_schema_per_tool() {
-    let mut s = Session::start_with("list", &["--allow-destructive"]);
-    s.initialize("2025-06-18");
-    let tools = listed(&mut s);
-    assert_eq!(names(&tools), registry_names(true));
-    for t in &tools {
-        assert!(!t["description"].as_str().unwrap().is_empty(), "{t}");
-        assert_eq!(t["inputSchema"]["type"], "object", "{t}");
-    }
-    let bind = tools.iter().find(|t| t["name"] == "bind_sequence").unwrap();
-    let required = bind["inputSchema"]["required"].as_array().unwrap();
-    assert!(required.iter().any(|v| v == "key"));
-    assert!(required.iter().any(|v| v == "actions"));
-}
+fn one_session_speaks_the_whole_protocol_and_ends_at_eof() {
+    let mut s = Session::start("wire");
+    let r = s.initialize("2025-06-18");
+    assert_eq!(r["jsonrpc"], "2.0");
+    assert_eq!(r["id"], 1);
+    assert_eq!(r["result"]["serverInfo"]["name"], "antiknob");
+    assert_eq!(
+        r["result"]["serverInfo"]["version"],
+        env!("CARGO_PKG_VERSION")
+    );
+    assert!(r["result"]["capabilities"]["tools"].is_object());
 
-#[test]
-fn destructive_tools_are_not_listed_without_the_opt_in() {
-    let mut s = Session::start("list_default");
-    s.initialize("2025-06-18");
-    let tools = listed(&mut s);
+    // The config named on the command line, as pretty text and as the same
+    // object structured.
+    let r = s.tool(2, "get_config", json!({}));
+    assert_ne!(r["result"]["isError"], json!(true), "{r}");
+    assert_eq!(r["result"]["content"][0]["type"], "text");
+    let cfg: Value = serde_json::from_str(text_of(&r)).unwrap();
+    assert_eq!(cfg["layers"][0]["name"], "Wire");
+    assert_eq!(r["result"]["structuredContent"], cfg);
+
+    // A notification gets no reply: an answer to it would arrive first.
+    s.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
+    let r = s.call(3, "ping", json!({}));
+    assert_eq!(r["id"], 3);
+    assert_eq!(r["result"], json!({}));
+
+    let tools = listed(&mut s, 4);
     assert_eq!(names(&tools), registry_names(false));
     assert!(registry_names(true).len() > registry_names(false).len());
-}
 
-#[test]
-fn a_destructive_tool_is_refused_not_run_without_the_opt_in() {
-    let mut s = Session::start("refuse");
-    s.initialize("2025-06-18");
+    // Refusals a model can read: an isError result with its reason.
     // "zz" is not hex: were the gate broken this fails before any device write.
-    let r = s.tool(2, "send_raw", json!({ "bytes": ["zz"] }));
+    let r = s.tool(5, "send_raw", json!({ "bytes": ["zz"] }));
     assert_eq!(r["result"]["isError"], json!(true), "{r}");
     assert!(text_of(&r).contains("--allow-destructive"), "{r}");
+    let r = s.tool(6, "set_layer", json!({}));
+    assert!(r["error"].is_null(), "{r}");
+    assert_eq!(r["result"]["isError"], json!(true), "{r}");
+    assert!(text_of(&r).contains("set_layer"), "{r}");
+    // Standalone, there is no running tap engine to switch layers on.
+    let r = s.tool(7, "set_layer", json!({ "layer": 1 }));
+    assert!(r["error"].is_null(), "{r}");
+    assert_eq!(r["result"]["isError"], json!(true), "{r}");
+    assert!(text_of(&r).contains("tap engine not running"), "{r}");
+
+    // Refusals of the protocol itself, and a line that is not JSON at all.
+    let r = s.tool(8, "no_such_tool", json!({}));
+    let refused = r["error"].is_object() || r["result"]["isError"] == json!(true);
+    assert!(refused, "{r}");
+    let r = s.call(9, "no/such/method", json!({}));
+    assert_eq!(r["id"], 9);
+    assert_eq!(r["error"]["code"], -32601, "{r}");
+    s.send_raw("this is not json");
+    let r = s.tool(10, "list_commands", json!({}));
+    assert_eq!(r["id"], 10);
+    let parsed: Value = serde_json::from_str(text_of(&r)).unwrap();
+    assert!(parsed["commands"].as_array().unwrap().len() > 10);
+
+    // Its stdout closes when the process ends, so the wait is on the server.
+    s.stdin.take();
+    assert_eq!(
+        s.lines.recv_timeout(READ_TIMEOUT),
+        Err(mpsc::RecvTimeoutError::Disconnected),
+        "did not exit at EOF"
+    );
+    assert!(s.child.wait().unwrap().success());
 }
 
+/// The opt-in reaches the server from each binary's command line.
 #[test]
-fn every_listed_tool_has_annotations_and_an_object_output_schema_on_the_wire() {
-    let mut s = Session::start_with("annotations", &["--allow-destructive"]);
-    s.initialize("2025-06-18");
-    for t in listed(&mut s) {
-        let a = &t["annotations"];
-        assert!(a["readOnlyHint"].is_boolean(), "{t}");
-        assert!(a["destructiveHint"].is_boolean(), "{t}");
-        assert_eq!(t["outputSchema"]["type"], "object", "{t}");
+fn both_binaries_take_the_destructive_opt_in() {
+    for (host, name) in [(Host::Cli, "cli_all"), (Host::Daemon, "daemon_all")] {
+        let mut s = Session::start_on(host, name, &["--allow-destructive"]);
+        s.initialize("2025-06-18");
+        let tools = listed(&mut s, 2);
+        assert_eq!(names(&tools), registry_names(true), "{name}");
+        for t in &tools {
+            assert!(!t["description"].as_str().unwrap().is_empty(), "{t}");
+            assert_eq!(t["inputSchema"]["type"], "object", "{t}");
+            assert_eq!(t["outputSchema"]["type"], "object", "{t}");
+        }
+        let get = |n: &str| tools.iter().find(|t| t["name"] == n).unwrap();
+        let required = get("bind_sequence")["inputSchema"]["required"]
+            .as_array()
+            .unwrap();
+        assert!(required.iter().any(|v| v == "key"));
+        assert!(required.iter().any(|v| v == "actions"));
+        for (tool, read_only, destructive) in [
+            ("get_config", true, false),
+            ("set_led", false, false),
+            ("upload_keymap", false, true),
+        ] {
+            let a = &get(tool)["annotations"];
+            assert_eq!(a["readOnlyHint"], json!(read_only), "{tool}");
+            assert_eq!(a["destructiveHint"], json!(destructive), "{tool}");
+        }
     }
-    let tools = listed(&mut s);
-    let get = |n: &str| tools.iter().find(|t| t["name"] == n).unwrap().clone();
-    assert_eq!(
-        get("get_config")["annotations"]["readOnlyHint"],
-        json!(true)
-    );
-    assert_eq!(
-        get("upload_keymap")["annotations"]["destructiveHint"],
-        json!(true)
-    );
-    assert_eq!(get("set_led")["annotations"]["readOnlyHint"], json!(false));
-    assert_eq!(
-        get("set_led")["annotations"]["destructiveHint"],
-        json!(false)
-    );
+}
+
+/// Without the opt-in the daemon binary withholds the same tools, and serves
+/// the config it was given.
+#[test]
+fn the_daemon_binary_serves_the_same_tools() {
+    let mut s = Session::start_on(Host::Daemon, "daemon", &[]);
+    let r = s.initialize("2025-06-18");
+    assert_eq!(r["result"]["serverInfo"]["name"], "antiknob");
+    let r = s.tool(2, "get_config", json!({}));
+    let cfg: Value = serde_json::from_str(text_of(&r)).unwrap();
+    assert_eq!(cfg["layers"][0]["name"], "Wire");
+    assert_eq!(names(&listed(&mut s, 3)), registry_names(false));
 }
 
 #[test]
-fn a_success_carries_structured_content_equal_to_its_text() {
-    let mut s = Session::start("structured");
-    s.initialize("2025-06-18");
-    let r = s.tool(2, "get_config", json!({}));
-    let text: Value = serde_json::from_str(text_of(&r)).unwrap();
-    assert_eq!(r["result"]["structuredContent"], text);
+fn initialize_echoes_every_version_that_has_a_handshake() {
+    for version in ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"] {
+        let mut s = Session::start("echo");
+        let r = s.initialize(version);
+        assert_eq!(r["result"]["protocolVersion"], version, "{r}");
+    }
+}
+
+#[test]
+fn initialize_with_an_unknown_version_answers_a_version_the_server_speaks() {
+    let mut s = Session::start("unknown");
+    let r = s.initialize("2099-01-01");
+    let v = r["result"]["protocolVersion"].as_str().expect("a version");
+    assert!(
+        ["2025-11-25", "2026-07-28"].contains(&v),
+        "an unknown version negotiates to the newest the server speaks, got {v}"
+    );
 }
 
 #[test]
@@ -318,146 +330,4 @@ fn the_newest_protocol_is_spoken_per_request_with_no_handshake() {
         registry_names(false).len(),
         "{r}"
     );
-}
-
-#[test]
-fn a_line_that_is_not_json_does_not_end_the_session() {
-    let mut s = Session::start("garbage");
-    s.initialize("2025-06-18");
-    s.send_raw("this is not json");
-    let r = s.call(9, "ping", json!({}));
-    assert_eq!(r["id"], 9);
-}
-
-#[test]
-fn get_config_returns_the_host_config_as_pretty_json_text() {
-    let mut s = Session::start("cfg");
-    s.initialize("2025-06-18");
-    let r = s.tool(2, "get_config", json!({}));
-    assert_ne!(r["result"]["isError"], json!(true), "{r}");
-    assert_eq!(r["result"]["content"][0]["type"], "text");
-    let cfg: Value = serde_json::from_str(text_of(&r)).unwrap();
-    assert_eq!(cfg["layers"].as_array().unwrap().len(), 2);
-}
-
-#[test]
-fn a_tool_with_no_device_dependence_answers_text_json() {
-    let mut s = Session::start("keys");
-    s.initialize("2025-06-18");
-    let apps = s.tool(2, "list_apps", json!({}));
-    assert!(text_of(&apps).contains("\"apps\":"), "{apps}");
-    let ping = s.tool(3, "ping", json!({}));
-    assert_eq!(
-        serde_json::from_str::<Value>(text_of(&ping)).unwrap(),
-        json!({})
-    );
-    let cmds = s.tool(4, "list_commands", json!({}));
-    let parsed: Value = serde_json::from_str(text_of(&cmds)).unwrap();
-    assert!(parsed["commands"].as_array().unwrap().len() > 10);
-}
-
-#[test]
-fn a_command_that_fails_is_an_is_error_result_not_a_protocol_error() {
-    let mut s = Session::start("cmderr");
-    s.initialize("2025-06-18");
-    // Standalone, there is no running tap engine to switch layers on.
-    let r = s.tool(2, "set_layer", json!({ "layer": 1 }));
-    assert!(r["error"].is_null(), "{r}");
-    assert_eq!(r["result"]["isError"], json!(true), "{r}");
-    assert!(
-        text_of(&r).contains("tap engine not running"),
-        "the refusal names its reason: {r}"
-    );
-}
-
-#[test]
-fn bad_arguments_are_an_is_error_result_naming_the_tool() {
-    let mut s = Session::start("badargs");
-    s.initialize("2025-06-18");
-    let r = s.tool(2, "set_layer", json!({}));
-    assert!(r["error"].is_null(), "{r}");
-    assert_eq!(r["result"]["isError"], json!(true), "{r}");
-    assert!(text_of(&r).contains("set_layer"), "{r}");
-}
-
-#[test]
-fn an_unknown_tool_is_refused_not_run() {
-    let mut s = Session::start("unknowntool");
-    s.initialize("2025-06-18");
-    let r = s.tool(2, "no_such_tool", json!({}));
-    let refused = r["error"].is_object() || r["result"]["isError"] == json!(true);
-    assert!(refused, "{r}");
-}
-
-#[test]
-fn an_unknown_method_is_method_not_found() {
-    let mut s = Session::start("nomethod");
-    s.initialize("2025-06-18");
-    let r = s.call(2, "no/such/method", json!({}));
-    assert_eq!(r["id"], 2);
-    assert_eq!(r["error"]["code"], -32601, "{r}");
-}
-
-#[test]
-fn the_server_exits_when_stdin_closes() {
-    let mut s = Session::start("eof");
-    s.initialize("2025-06-18");
-    s.stdin.take();
-    let deadline = std::time::Instant::now() + READ_TIMEOUT;
-    loop {
-        if s.child.try_wait().unwrap().is_some() {
-            break;
-        }
-        assert!(std::time::Instant::now() < deadline, "did not exit at EOF");
-        std::thread::sleep(Duration::from_millis(50));
-    }
-}
-
-#[test]
-fn the_daemon_binary_serves_the_same_tools_and_takes_the_same_opt_in() {
-    let mut s = Session::start_on(Host::Daemon, "daemon", &[]);
-    let r = s.initialize("2025-06-18");
-    assert_eq!(r["result"]["serverInfo"]["name"], "antiknob");
-    assert_eq!(names(&listed(&mut s)), registry_names(false));
-    let mut s = Session::start_on(Host::Daemon, "daemon_all", &["--allow-destructive"]);
-    s.initialize("2025-06-18");
-    assert_eq!(names(&listed(&mut s)), registry_names(true));
-}
-
-#[test]
-fn the_opt_in_means_nothing_without_the_server() {
-    // Bounded: were the flag accepted alone this would start a real daemon.
-    let mut child = ReapOnDrop(
-        Command::new(env!("CARGO_BIN_EXE_antiknob-daemon"))
-            .arg("--allow-destructive")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap(),
-    );
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    let status = loop {
-        if let Some(status) = child.0.try_wait().unwrap() {
-            break Some(status);
-        }
-        if std::time::Instant::now() >= deadline {
-            break None;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    };
-    assert!(
-        status.is_some_and(|s| !s.success()),
-        "the flag was accepted alone"
-    );
-}
-
-/// Kills and reaps its child however the test ends, a failing assertion included.
-struct ReapOnDrop(Child);
-
-impl Drop for ReapOnDrop {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
 }

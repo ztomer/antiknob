@@ -55,6 +55,8 @@ struct StatusPresentationTests {
         #expect(odd.transportIcon == "circle.slash")
     }
 
+    /// "USB Bus Powered" contains "Powered" but not "battery"; matching on the
+    /// wrong substring would show a battery for a bus-powered device.
     @Test("power glyph follows the daemon's own description")
     func powerFollowsDescription() {
         #expect(status("usb", power: "Wired (USB Bus Powered)").powerIcon == "powerplug.fill")
@@ -62,13 +64,6 @@ struct StatusPresentationTests {
                 == "battery.100")
         #expect(status("wireless_2_4g", power: "2.4GHz Wireless (Battery Powered)").powerIcon
                 == "battery.100")
-    }
-
-    /// "USB Bus Powered" contains "Powered" but not "battery"; matching on the
-    /// wrong substring would show a battery for a bus-powered device.
-    @Test("bus-powered is not mistaken for battery-powered")
-    func busPowerIsNotBattery() {
-        #expect(status("usb", power: "Wired (USB Bus Powered)").powerIcon != "battery.100")
     }
 
     @Test("disconnected reports no power source regardless of stale text")
@@ -125,14 +120,16 @@ struct LedModeNameTests {
     /// The wire name and the mode number are one fact. `set_led` takes the
     /// name and `get_led` answers with the number, so the pane can only tell
     /// "the write took" from "the device kept its old mode" if the pairing
-    /// here matches `LED_MODE_NAMES` in src/led.rs.
+    /// here matches `LED_MODE_NAMES` in src/firmware.rs. The list is the whole
+    /// list: mode 5 was once withheld as "crashes the firmware", which it does
+    /// not, and the 884x family's names were once offered for this device.
     @Test("each wire name sits at the mode number the firmware reports for it")
     func wireNamesMatchModeNumbers() {
         let expected = ["off", "red", "green", "ripple", "rainbow", "rgb"]
+        #expect(LedMode.all.map(\.id) == expected)
         for (number, id) in expected.enumerated() {
             #expect(LedMode.named(id)?.number == number, "\(id) is not mode \(number)")
         }
-        #expect(LedMode.all.count == expected.count)
     }
 
     @Test("the applied mode reports the firmware's own answer")
@@ -202,28 +199,6 @@ struct ModePresentationTests {
 /// offer a promise the firmware does not keep.
 @Suite("LED mode list")
 struct LedModeTests {
-    @Test("the modes are the 8850's, not the 884x names")
-    func modesMatchTheDevice() {
-        let ids = LedMode.all.map(\.id)
-        #expect(ids == ["off", "red", "green", "ripple", "rainbow", "rgb"], "\(ids)")
-        // The old lists named effects this device does not have, and then
-        // named effects for modes that are fixed colours.
-        for stale in ["backlight", "shock", "press", "static", "reactive"] {
-            #expect(!ids.contains(stale), "stale mode id survives: \(stale)")
-        }
-    }
-
-    /// Mode 5 is offered. It was hidden as "crashes the firmware", which it
-    /// does not -- the owner watched it render, and the vendor app sends it
-    /// while walking its own mode buttons. Every mode the device has should
-    /// be reachable, or the picker quietly withholds one.
-    @Test("every mode the device has is offered, mode 5 included")
-    func everyModeIsOffered() {
-        let ids = Set(LedMode.all.map(\.id))
-        #expect(ids.contains("rgb"), "mode 5 is not selectable: \(ids)")
-        #expect(ids.count == 6)
-    }
-
     @Test("every mode has a description")
     func modesAreDescribed() {
         #expect(LedMode.all.allSatisfy { !$0.desc.isEmpty })

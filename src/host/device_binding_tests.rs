@@ -33,20 +33,6 @@ fn describe_names_every_bound_layer_for_subsets_of_one_two_and_many() {
 }
 
 #[test]
-fn one_bound_layer_leaves_the_others_standalone() {
-    let a = arrangement(&[0], DEVICE_LAYERS);
-    assert_eq!(a.host_translated(), Some(0));
-    assert_eq!(
-        a,
-        Arrangement::Bound {
-            host_translated: 0,
-            standalone: vec![1, 2],
-        }
-    );
-    assert!(a.daemon_can_hear_the_knob());
-}
-
-#[test]
 fn the_bound_layer_is_never_also_listed_as_standalone() {
     for layer in 0..DEVICE_LAYERS {
         match arrangement(&[layer], DEVICE_LAYERS) {

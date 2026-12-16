@@ -21,7 +21,7 @@ enum AppConstants {
 
     /// Where the daemon lives. Source of truth: `api::default_socket_path`
     /// in `src/api/socket.rs`; this is the Swift side's one spelling of it
-    /// (`tests/socket_path_one_source.rs` holds both to that).
+    /// (`tests/source_rules.rs` holds both to that).
     enum Socket {
         /// The daemon's socket, relative to home. There is no `/tmp`
         /// symlink any more.

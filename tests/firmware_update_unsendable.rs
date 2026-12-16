@@ -9,12 +9,12 @@
 //!   takes caller-supplied bytes, so it is fed `EF EF` on purpose);
 //! * the single door every HID write passes (`device::send_report`) calls
 //!   `firmware::ensure_sendable`, which refuses the packet with or without the
-//!   report id, and `send_report` holds the only `.write(` in the crate.
+//!   report id, and `send_report` holds the only `.write(` in the crate
+//!   (`source_rules.rs`).
 
 use antiknob::firmware::{ensure_sendable, is_firmware_update, REPORT_LEN};
 use antiknob::protocol::{build_led_packet, Action};
 use antiknob::{fd, led};
-use std::path::{Path, PathBuf};
 
 fn update_packet() -> Vec<u8> {
     let mut p = vec![0u8; REPORT_LEN];
@@ -126,48 +126,4 @@ fn no_builder_can_produce_the_update_packet() {
         }
     }
     never_the_update("led_init_packet", &led::led_init_packet());
-}
-
-fn rust_sources(root: &Path) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                stack.push(path);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                out.push(path);
-            }
-        }
-    }
-    out
-}
-
-/// A second `.write(` would be a door the guard does not stand in.
-#[test]
-fn the_only_hid_write_sits_behind_the_guard() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let sources = rust_sources(&root.join("src"));
-    assert!(sources.len() > 40, "the scan lost its subject");
-    let mut doors = Vec::new();
-    for path in sources {
-        let rel = path.strip_prefix(&root).unwrap().display().to_string();
-        let text = std::fs::read_to_string(&path).unwrap();
-        for (n, line) in text.lines().enumerate() {
-            let code = line.split("//").next().unwrap_or("");
-            if code.contains("dev.write(") || code.contains("device.write(") {
-                doors.push((rel.clone(), n + 1));
-            }
-        }
-    }
-    assert_eq!(doors.len(), 1, "HID write sites: {doors:?}");
-    assert_eq!(doors[0].0, "src/device/mod.rs");
-    let text = std::fs::read_to_string(root.join("src/device/mod.rs")).unwrap();
-    let write_at = text.lines().position(|l| l.contains("dev.write(")).unwrap();
-    let guard_at = text
-        .lines()
-        .position(|l| l.contains("ensure_sendable("))
-        .expect("send_report must call ensure_sendable");
-    assert!(guard_at < write_at, "the guard must come before the write");
 }

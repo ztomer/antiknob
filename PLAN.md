@@ -43,7 +43,7 @@ as such at its top).
 * All hidapi work re-enumerates the bus before every job, and all hidapi
   calls are marshalled onto one thread by `device::with_hid` /
   `device::with_device`; nothing outside `src/device/` may reach `hidapi`
-  (`tests/hid_thread_affinity.rs`).
+  (`tests/source_rules.rs`).
 * Every command is declared once in `src/api/registry.rs`; the CLI's clap
   tree and the MCP tool list are both generated from it.
 * The Swift app is an SPM package (`ui/Package.swift`): `AntiknobUI` holds
@@ -94,7 +94,7 @@ Software only. `tools/gate.sh --full` green at the push of this commit.
   through `parse_record`, which skips `0xFD`, so no keyboard or media slot was
   ever wiped; `fd::wipes_for` fixes it (red first). `3faf599`
 * **S.4** `upload --verify` and `get_knob_mode` read `read_full_table`;
-  `tests/slot_read_burst.rs`. `783541b`
+  `tests/source_rules.rs`. `783541b`
 * **K.2, K.3** stale floor comments, the media-chaining bullet, the pre-shift
   chord comments. `4ccc1fa`
 * **K.4** lockfile refreshed (12 packages); `cargo tree -d` unchanged;
@@ -220,14 +220,14 @@ sitting. Exit: each item below has a recorded measurement in VENDOR_UI_MAP
   confirmed (`a655e70`); every slot write goes through `device::write_slots`
   (wipe, write, commit, full-table read-back), which `bind-slots`, the
   daemon's `bind_slots` and keymap flash skipped, and a commit sent anywhere
-  else is red (`tests/slot_write_confirmed.rs`); `upload --no-verify` is
+  else is red (`tests/source_rules.rs`); `upload --no-verify` is
   gone; the probe's restore replays with `0xFD`, not the `0xFE` the firmware
   stores and does not run (`cfa0b3f`, VENDOR_UI_MAP "part 2"); the `/tmp`
   socket symlink is retired and `install.sh` asks the daemon through
   `antiknob status --json`, in the Kare TUI (`4296094`).
 * **S.11 done**: every LED write goes through `device::write_led` (init,
   write, read the layer's mode back, compare); `send_led` is private and a
-  call anywhere else is red (`tests/led_write_confirmed.rs`). `upload` and the
+  call anywhere else is red (`tests/source_rules.rs`). `upload` and the
   daemon's keymap flash fail on an LED write that does not read back; the
   LED sync names one in the daemon log. Proven with the pure verdict
   (`led_verdict`) and live 2026-11-01 on the wired VK01 (0x514c:0x8850,

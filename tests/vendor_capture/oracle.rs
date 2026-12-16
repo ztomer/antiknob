@@ -28,7 +28,7 @@
 //! a specification, and it fails the moment the encoder drifts from what the
 //! hardware was observed to accept.
 //!
-//! The companion `vendor_capture_decode.rs` does the other half — it DECODES
+//! The companion `claims.rs` does the other half — it DECODES
 //! each frame per the documented layout and asserts the claim.
 //!
 //! ## What could not be done, stated plainly
@@ -185,10 +185,8 @@ fn every_captured_frame_is_still_in_the_capture_log() {
     );
 
     for c in fixture() {
-        if c.kind != "frame" {
-            // An entry group is written with `|` between groups and no header;
-            // its digits still appear inside a run, so the prefix rule covers it.
-        }
+        // An entry group is written with `|` between groups and no header; its
+        // digits still appear inside a run, so the prefix rule covers it.
         assert!(
             runs.iter().any(|r| r == &c.hex || r.starts_with(&c.hex)),
             "capture {} claims to come from VENDOR_UI_MAP.md:{} but those exact bytes are \

@@ -292,3 +292,24 @@ fn main() -> Result<()> {
         cli.run.verbose,
     );
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Parsed, never run: were the flag accepted alone, running it would
+    /// start a second daemon on the live one's socket.
+    #[test]
+    fn the_opt_in_means_nothing_without_the_server() {
+        let parse = |args: &[&str]| {
+            Cli::try_parse_from(std::iter::once(&"antiknob-daemon").chain(args)).map(|c| c.serve)
+        };
+        assert!(parse(&["--allow-destructive"]).is_err());
+        assert!(!parse(&["--mcp"]).unwrap().allow_destructive);
+        assert!(
+            parse(&["--mcp", "--allow-destructive"])
+                .unwrap()
+                .allow_destructive
+        );
+    }
+}

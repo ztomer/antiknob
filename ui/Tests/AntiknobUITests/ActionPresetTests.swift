@@ -100,9 +100,5 @@ struct ActionPresetTests {
             let data = try JSONEncoder().encode(action)
             #expect(try JSONDecoder().decode(Action.self, from: data) == action, "\(action)")
         }
-        let unknown = try JSONDecoder().decode(Action.self, from: Data(#"{"type":"teleport"}"#.utf8))
-        #expect(unknown == .none, "an unknown type reads as none, as it always did")
-        let camel = Data(#"{"type":"launchApp","bundleId":"x.y"}"#.utf8)
-        #expect(try JSONDecoder().decode(Action.self, from: camel) == .launchApp(bundleId: "x.y"))
     }
 }

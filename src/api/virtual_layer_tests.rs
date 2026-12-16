@@ -126,13 +126,6 @@ mod tests {
         assert!(get(&mut ctx)["override"].is_null());
     }
 
-    #[test]
-    fn both_commands_are_in_the_tool_list() {
-        let names: Vec<&str> = crate::api::all_tools().iter().map(|t| t.name).collect();
-        assert!(names.contains(&"get_virtual_layer"), "{names:?}");
-        assert!(names.contains(&"set_virtual_variant"), "{names:?}");
-    }
-
     /// A virtual layer on a device nothing was bound to is configured
     /// perfectly and fires never. Before the report carried the
     /// arrangement, the only symptom was a knob that did nothing, with no

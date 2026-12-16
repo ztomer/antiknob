@@ -7,16 +7,16 @@
 //! A parity gate is easy to write and easy to make vacuous: tune the
 //! extractors until the two sides agree, and every later run reports green
 //! whether or not it can tell a real disagreement from a renamed struct. Each
-//! test below re-introduces one actual drift — the four that shipped, plus the
-//! two ways this gate was itself caught being blind — and requires a non-zero
-//! exit AND the finding's own words in the output. Checking the exit code
+//! row of `DRIFTS` re-introduces one actual drift — the four that shipped, the
+//! ways this gate was itself caught being blind, the tables the app renders —
+//! and requires exit 1 AND the finding's own words in the output. Checking the exit code
 //! alone would accept a gate that died of an exception, which is red without
 //! having detected anything.
 //!
 //! Split from `swift_rust_model_parity.rs` for the file-length gate.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Command;
 
 const GATE: &str = "tools/check_swift_rust_model_parity.py";
 
@@ -41,7 +41,7 @@ fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
 }
 
-/// Copy the real model files into a fresh temp tree; the caller then edits one.
+/// Copy the real model files into a fresh temp tree.
 fn scratch(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("antiknob-parity-{}-{tag}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -55,268 +55,219 @@ fn scratch(tag: &str) -> PathBuf {
     dir
 }
 
-/// Copy the tree, then apply one edit to one file in it.
-fn scratch_with_edit(tag: &str, target: &str, old: &str, new: &str) -> PathBuf {
-    let dir = scratch(tag);
-    let victim = dir.join(target);
-    let text = std::fs::read_to_string(&victim).expect("read scratch model file");
-    assert!(
-        text.contains(old),
-        "the anchor for this test no longer exists in {target}: {old:?}. A calibration \
-         test whose anchor has rotted passes for the wrong reason, so it refuses to run \
-         rather than reporting green."
-    );
-    std::fs::write(&victim, text.replacen(old, new, 1)).expect("write scratch model file");
-    dir
+/// One deliberate drift: an edit to one model file, and the finding id the
+/// gate must print for it.
+struct Drift {
+    what: &'static str,
+    target: &'static str,
+    old: &'static str,
+    new: &'static str,
+    must_mention: &'static str,
 }
 
-fn run_gate_at(root: &Path) -> Output {
-    Command::new("python3")
-        .arg(repo_root().join(GATE))
-        .env("ANTIKNOB_PARITY_ROOT", root)
-        .output()
-        .expect("python3 is required: the parity gate is written in it")
-}
+const MODELS: &str = "ui/Sources/AntiknobUI/Core/Models.swift";
 
-fn run_gate_in_repo() -> Output {
-    Command::new("python3")
-        .arg(repo_root().join(GATE))
-        .env_remove("ANTIKNOB_PARITY_ROOT")
-        .output()
-        .expect("run the parity gate")
-}
+const DRIFTS: &[Drift] = &[
+    // ── the four drifts that shipped ────────────────────────────────────
+    Drift {
+        what: "the app writes openURL",
+        target: MODELS,
+        old: r#"try c.encode("openUrl", forKey: .type)"#,
+        new: r#"try c.encode("openURL", forKey: .type)"#,
+        must_mention: "action-tags",
+    },
+    Drift {
+        what: "the app writes bundleId",
+        target: MODELS,
+        old: "try c.encode(bundleId, forKey: .bundle_id)",
+        new: "try c.encode(bundleId, forKey: .bundleId)",
+        must_mention: "action-fields",
+    },
+    Drift {
+        what: "the app writes delayMs",
+        target: MODELS,
+        old: "try c.encodeIfPresent(delayMs, forKey: .delay_ms)",
+        new: "try c.encodeIfPresent(delayMs, forKey: .delayMs)",
+        must_mention: "seqstep-keys",
+    },
+    Drift {
+        what: "the app's LayerConfig has no variants key",
+        target: MODELS,
+        old: "        case variants\n",
+        new: "",
+        must_mention: "layer-keys",
+    },
+    // `Action`'s encoder delegates to `encode<Family>(into:)` helpers, and
+    // the gate reads them with `encode(to:)`. Rename one so the extractor can
+    // no longer see it and the tags it wrote go missing: that must be a red
+    // run, never a quiet pass over half the encoder.
+    Drift {
+        what: "the target half of the encoder is unread",
+        target: MODELS,
+        old: "private func encodeTarget(into c:",
+        new: "private func writeTarget(into c:",
+        must_mention: "action-tags",
+    },
+    // ── the ways this gate was itself caught being blind ────────────────
+    //
+    // Each of these left the gate GREEN while a real disagreement existed.
+    //
+    // A declaration the extractor cannot find must FAIL, not pass. Renaming
+    // `AuxKey` and leaving the regex unmatched produced a silent pass: a
+    // report over an empty scope is indistinguishable from agreement.
+    Drift {
+        what: "AuxKey was renamed out from under the gate",
+        target: "src/host/mod.rs",
+        old: "pub enum AuxKey {",
+        new: "pub enum AuxKeyRenamed {",
+        must_mention: "EXTRACTOR FOUND NOTHING",
+    },
+    // `HostConfig`'s own top-level fields were compared by NOTHING: the arms
+    // that existed only asked what the app could EXPRESS, which a wrong key
+    // trivially can.
+    Drift {
+        what: "the app writes boundDeviceLayer",
+        target: MODELS,
+        old: "try c.encode(boundDeviceLayers, forKey: .boundDeviceLayers)",
+        new: "try c.encode(boundDeviceLayers, forKey: .boundDeviceLayer)",
+        must_mention: "config-keys-emitted",
+    },
+    // `case name, apps` declares TWO keys, and reading only the first made
+    // `apps` look absent from the app's model -- a false drift. Removing it
+    // is caught by the express/read arms; `variant-keys-emitted` stays green
+    // because the encoder still writes `apps`.
+    Drift {
+        what: "the app's LayerVariant lost `apps`",
+        target: "ui/Sources/AntiknobUI/Core/LayerVariant.swift",
+        old: "        case name, apps\n",
+        new: "        case name\n",
+        must_mention: "variant-keys-accepted",
+    },
+    // ── the tables the app renders ──────────────────────────────────────
+    Drift {
+        what: "two LED modes swapped",
+        target: "src/firmware.rs",
+        old: r#""off", "red", "green", "ripple", "rainbow", "rgb""#,
+        new: r#""off", "red", "green", "ripple", "rgb", "rainbow""#,
+        must_mention: "led-modes",
+    },
+    Drift {
+        what: "the vendor rainbow changed",
+        target: "src/firmware.rs",
+        old: "    (0xFF, 0x80, 0x30),\n",
+        new: "    (0xFF, 0x80, 0x40),\n",
+        must_mention: "vendor-rainbow",
+    },
+    Drift {
+        what: "the app encodes an unknown aux key",
+        target: MODELS,
+        old: "    case mute\n",
+        new: "    case mute\n    case eject\n",
+        must_mention: "aux-keys",
+    },
+    Drift {
+        what: "the daemon lost a gesture",
+        target: "src/host/gesture.rs",
+        old: "        Gesture::HoldTwistR,\n",
+        new: "",
+        must_mention: "gestures-count",
+    },
+];
 
-/// Require RED, and require the output to name the finding.
+/// Runs the gate script as `__main__` once per row in ONE interpreter, each
+/// time from a fresh import of its helper modules, and prints a JSON list of
+/// `[exit status, stderr]`. A status of `null` is a gate that died of an
+/// exception, which is red without having detected anything.
+const DRIVER: &str = r#"
+import contextlib, io, json, os, pathlib, runpy, sys, traceback
+gate, rows = sys.argv[1], json.load(sys.stdin)
+out = []
+for root, target, text in rows:
+    os.environ.pop("ANTIKNOB_PARITY_ROOT", None)
+    if root:
+        os.environ["ANTIKNOB_PARITY_ROOT"] = root
+    victim = pathlib.Path(root, target) if target else None
+    kept = victim.read_bytes() if victim else b""
+    if victim:
+        victim.write_text(text, encoding="utf-8")
+    for name in [n for n in sys.modules if n.startswith("_parity")]:
+        del sys.modules[name]
+    said = io.StringIO()
+    status = 0
+    with contextlib.redirect_stderr(said), contextlib.redirect_stdout(said):
+        try:
+            runpy.run_path(gate, run_name="__main__")
+        except SystemExit as e:
+            status = e.code or 0
+        except Exception:
+            traceback.print_exc()
+            status = None
+    if victim:
+        victim.write_bytes(kept)
+    out.append([status, said.getvalue()])
+print(json.dumps(out))
+"#;
+
+/// Every drift is red and names its finding, on a copy that is green without
+/// the edit; the real tree is green.
 ///
-/// The second half is the one that matters. A gate that exits non-zero because
-/// it crashed has detected nothing, and a test that only checked the exit code
-/// would call that a success.
-fn assert_red(tag: &str, root: &Path, must_mention: &str) {
-    let out = run_gate_at(root);
-    let text = String::from_utf8_lossy(&out.stderr).into_owned();
-    assert!(
-        !out.status.success(),
-        "the parity gate reported PASS on a tree where {tag} is broken.\n\
-         A gate that cannot go red is a rug, not a ratchet.\n--- its output ---\n{text}"
-    );
-    assert!(
-        text.contains(must_mention),
-        "the gate went red for {tag} but never mentioned {must_mention:?}, so it may have \
-         failed for an unrelated reason.\n--- its output ---\n{text}"
-    );
-    let _ = std::fs::remove_dir_all(root);
-}
-
-// ── the real tree must be green ─────────────────────────────────────────────
-//
-// Without this, "every test below is red" would look identical to "every test
-// below works".
-
+/// The green rows are what make the red ones attributable to the edit. The
+/// first copy row runs before any drift and the last after all of them, so a
+/// drift that leaked into the next row would show there.
 #[test]
-fn the_parity_gate_passes_on_the_real_tree() {
-    let out = run_gate_in_repo();
-    let text = String::from_utf8_lossy(&out.stderr).into_owned();
-    assert!(
-        out.status.success(),
-        "the parity gate is red on the real tree:\n{text}"
-    );
-    assert!(text.contains("allowlist EMPTY"), "{text}");
-}
+fn the_gate_names_every_drift_and_passes_the_real_tree() {
+    let dir = scratch("drifts");
+    let root = dir.to_str().expect("utf-8 temp dir");
+    let mut rows = vec![("", "", String::new()), (root, "", String::new())];
+    for d in DRIFTS {
+        let text = std::fs::read_to_string(repo_root().join(d.target)).expect("read model file");
+        assert!(
+            text.contains(d.old),
+            "the anchor for {:?} no longer exists in {}: {:?}. A calibration row whose \
+             anchor has rotted passes for the wrong reason, so it refuses to run.",
+            d.what,
+            d.target,
+            d.old
+        );
+        rows.push((root, d.target, text.replacen(d.old, d.new, 1)));
+    }
+    rows.push((root, "", String::new()));
 
-/// An unmodified COPY must be green too, which is what makes the red results
-/// below attributable to the edit rather than to the copying.
-#[test]
-fn an_unmodified_copy_of_the_tree_is_green() {
-    let dir = scratch("control");
-    let out = run_gate_at(&dir);
-    let text = String::from_utf8_lossy(&out.stderr).into_owned();
-    assert!(out.status.success(), "an unmodified copy was red:\n{text}");
+    let sent = dir.join("rows.json");
+    std::fs::write(&sent, serde_json::to_vec(&rows).expect("rows")).expect("write the rows");
+    let out = Command::new("python3")
+        .args(["-c", DRIVER])
+        .arg(repo_root().join(GATE))
+        .stdin(std::fs::File::open(&sent).expect("read the rows"))
+        .stderr(std::process::Stdio::inherit())
+        .output()
+        .expect("python3 is required: the parity gate is written in it");
+    assert!(out.status.success(), "the driver itself failed");
+    let ran: Vec<(Option<i32>, String)> =
+        serde_json::from_slice(&out.stdout).expect("one answer per row");
+    assert_eq!(ran.len(), DRIFTS.len() + 3, "a row was not run");
+
+    let (first, rest) = ran.split_at(2);
+    let (reds, last) = rest.split_at(DRIFTS.len());
+    for (status, text) in first.iter().chain(last) {
+        assert_eq!(*status, Some(0), "red on an unmodified tree:\n{text}");
+        assert!(text.contains("allowlist EMPTY"), "{text}");
+    }
+    for (d, (status, text)) in DRIFTS.iter().zip(reds) {
+        assert_eq!(
+            *status,
+            Some(1),
+            "{}: a gate that cannot go red is a rug, not a ratchet\n{text}",
+            d.what
+        );
+        assert!(
+            text.contains(d.must_mention),
+            "{}: red without naming {:?}, so it may have failed for another reason\n{text}",
+            d.what,
+            d.must_mention
+        );
+    }
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-// ── the four drifts that shipped ────────────────────────────────────────────
-
-#[test]
-fn the_openurl_spelling_is_caught() {
-    let root = scratch_with_edit(
-        "openurl",
-        "ui/Sources/AntiknobUI/Core/Models.swift",
-        r#"try c.encode("openUrl", forKey: .type)"#,
-        r#"try c.encode("openURL", forKey: .type)"#,
-    );
-    assert_red("the app writes openURL", &root, "action-tags");
-}
-
-#[test]
-fn the_bundle_id_spelling_is_caught() {
-    let root = scratch_with_edit(
-        "bundleid",
-        "ui/Sources/AntiknobUI/Core/Models.swift",
-        "try c.encode(bundleId, forKey: .bundle_id)",
-        "try c.encode(bundleId, forKey: .bundleId)",
-    );
-    assert_red("the app writes bundleId", &root, "action-fields");
-}
-
-#[test]
-fn the_delay_spelling_is_caught() {
-    let root = scratch_with_edit(
-        "delay",
-        "ui/Sources/AntiknobUI/Core/Models.swift",
-        "try c.encodeIfPresent(delayMs, forKey: .delay_ms)",
-        "try c.encodeIfPresent(delayMs, forKey: .delayMs)",
-    );
-    assert_red("the app writes delayMs", &root, "seqstep-keys");
-}
-
-#[test]
-fn losing_variants_is_caught() {
-    let root = scratch_with_edit(
-        "variants",
-        "ui/Sources/AntiknobUI/Core/Models.swift",
-        "        case variants\n",
-        "",
-    );
-    assert_red(
-        "the app's LayerConfig has no variants key",
-        &root,
-        "layer-keys",
-    );
-}
-
-/// `Action`'s encoder delegates to `encode<Family>(into:)` helpers, and the
-/// gate reads them with `encode(to:)`. Rename one so the extractor can no
-/// longer see it and the tags it wrote go missing: that must be a red run,
-/// never a quiet pass over half the encoder.
-#[test]
-fn an_encoder_helper_the_extractor_cannot_see_is_caught() {
-    let root = scratch_with_edit(
-        "helper",
-        "ui/Sources/AntiknobUI/Core/Models.swift",
-        "private func encodeTarget(into c:",
-        "private func writeTarget(into c:",
-    );
-    assert_red(
-        "the target half of the encoder is unread",
-        &root,
-        "action-tags",
-    );
-}
-
-// ── the ways this gate was itself caught being blind ────────────────────────
-//
-// These four are not hypothetical. Each one left the gate GREEN while a real
-// disagreement existed, and each is here because being wrong that way is
-// invisible: the gate reported a clean bill of health it had not earned.
-
-/// A declaration the extractor cannot find must FAIL, not pass.
-///
-/// Renaming `AuxKey` and leaving the regex unmatched produced a silent pass. A
-/// gate that reports "no disagreement" when it matched nothing is reporting
-/// over an empty scope, which is indistinguishable from agreement and stays
-/// that way for as long as the refactor lasts.
-#[test]
-fn an_unfindable_declaration_fails_rather_than_passing() {
-    let root = scratch_with_edit(
-        "renamed",
-        "src/host/mod.rs",
-        "pub enum AuxKey {",
-        "pub enum AuxKeyRenamed {",
-    );
-    assert_red(
-        "AuxKey was renamed out from under the gate",
-        &root,
-        "EXTRACTOR FOUND NOTHING",
-    );
-}
-
-/// `HostConfig`'s own top-level fields were compared by NOTHING.
-///
-/// Renaming the struct left the gate green, and so did a misspelt
-/// `boundDeviceLayer`, because the arms that existed only asked what the app
-/// could EXPRESS — which a wrong key trivially can.
-#[test]
-fn a_written_key_the_daemon_cannot_read_is_caught() {
-    let root = scratch_with_edit(
-        "emitted",
-        "ui/Sources/AntiknobUI/Core/Models.swift",
-        "try c.encode(boundDeviceLayers, forKey: .boundDeviceLayers)",
-        "try c.encode(boundDeviceLayers, forKey: .boundDeviceLayer)",
-    );
-    assert_red(
-        "the app writes boundDeviceLayer",
-        &root,
-        "config-keys-emitted",
-    );
-}
-
-/// `case name, apps` declares TWO keys, and reading only the first made `apps`
-/// look absent from the app's model — a false drift, in the other direction.
-///
-/// Removing `apps` from the app's declaration is caught by the express/read
-/// arms; `variant-keys-emitted` stays green because the encoder still writes
-/// `apps` and the daemon does have the field. Naming the arm that fires is the
-/// point: a test that accepted any red exit could not tell this apart from a
-/// crash.
-#[test]
-fn a_multi_name_codingkeys_case_is_fully_read() {
-    let root = scratch_with_edit(
-        "apps",
-        "ui/Sources/AntiknobUI/Core/LayerVariant.swift",
-        "        case name, apps\n",
-        "        case name\n",
-    );
-    assert_red(
-        "the app's LayerVariant lost `apps`",
-        &root,
-        "variant-keys-accepted",
-    );
-}
-
-// ── the tables the app renders ──────────────────────────────────────────────
-
-#[test]
-fn a_swapped_led_mode_number_is_caught() {
-    let root = scratch_with_edit(
-        "ledorder",
-        "src/firmware.rs",
-        r#""off", "red", "green", "ripple", "rainbow", "rgb""#,
-        r#""off", "red", "green", "ripple", "rgb", "rainbow""#,
-    );
-    assert_red("two LED modes swapped", &root, "led-modes");
-}
-
-#[test]
-fn a_changed_vendor_palette_entry_is_caught() {
-    let root = scratch_with_edit(
-        "rainbow",
-        "src/firmware.rs",
-        "    (0xFF, 0x80, 0x30),\n",
-        "    (0xFF, 0x80, 0x40),\n",
-    );
-    assert_red("the vendor rainbow changed", &root, "vendor-rainbow");
-}
-
-#[test]
-fn an_aux_key_the_daemon_lacks_is_caught() {
-    let root = scratch_with_edit(
-        "aux",
-        "ui/Sources/AntiknobUI/Core/Models.swift",
-        "    case mute\n",
-        "    case mute\n    case eject\n",
-    );
-    assert_red("the app encodes an unknown aux key", &root, "aux-keys");
-}
-
-#[test]
-fn a_gesture_removed_from_one_side_is_caught() {
-    let root = scratch_with_edit(
-        "gesture",
-        "src/host/gesture.rs",
-        "        Gesture::HoldTwistR,\n",
-        "",
-    );
-    assert_red("the daemon lost a gesture", &root, "gestures-count");
 }
 
 // ── ratchet, not rug ───────────────────────────────────────────────────────
@@ -328,7 +279,8 @@ fn a_gesture_removed_from_one_side_is_caught() {
 /// like coverage. The entry is seeded by rewriting the shipped `ALLOWLIST`
 /// literal in a COPY of the gate rather than by adding an env knob to the real
 /// one: this is a property of the gate's logic, so the test runs the real
-/// logic.
+/// logic. It is also the one row run as a process of its own, so the exit
+/// status a caller sees is the one the script returns.
 #[test]
 fn a_stale_allowlist_entry_fails() {
     let dir = scratch("allowlist");

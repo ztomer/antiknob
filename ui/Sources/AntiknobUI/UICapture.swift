@@ -69,7 +69,7 @@ public enum UICapture {
             for tab in TabSelection.allCases {
                 let store = ConfigStore(inMemory: fixtureConfig())
                 let view = SettingsRoot(store: store, tab: tab)
-                if let shot = render(view, appearance: look.appearance) {
+                if let shot = render(view, appearance: look.appearance, reading: { store.commandReads > 0 }) {
                     out.append(Frame(
                         name: "settings-\(tabName(tab))-\(look.name)", image: shot.image,
                         tabStrip: shot.tabStrip, selectedTab: TabSelection.allCases.firstIndex(of: tab) ?? 0
@@ -91,7 +91,8 @@ public enum UICapture {
     /// `chrome` false hosts `view` in a borderless window of `content` size:
     /// the menu, which has no title bar.
     static func render(
-        _ view: some View, appearance name: NSAppearance.Name, content: NSSize = size, chrome: Bool = true
+        _ view: some View, appearance name: NSAppearance.Name, content: NSSize = size, chrome: Bool = true,
+        reading: () -> Bool = { false }
     ) -> (image: NSBitmapImageRep, tabStrip: CGRect?)? {
         let appearance = NSAppearance(named: name)
         let window = NSWindow(
@@ -107,10 +108,16 @@ public enum UICapture {
         guard let snapshot = LayerSnapshot(window: window) else { return nil }
         window.contentView = NSHostingView(rootView: view)
         guard let frameView = window.contentView?.superview else { return nil }
-        // A turn of the run loop lets SwiftUI commit its first layout, and
-        // whatever an `onAppear` sets, before the picture is taken.
+        // SwiftUI commits its first layout, and starts whatever an `onAppear`
+        // asks for, in turns of the run loop: take turns until one has nothing
+        // to do, let a read it started answer, and take the turns that draws.
+        // A read that stays silent for 0.3 s is photographed as it is, still
+        // reading; under a test, whose caller holds the main queue, it is.
         frameView.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+        func drain() { while CFRunLoopRunInMode(.defaultMode, 0, true) == .handledSource {} }
+        drain()
+        while reading(), CFRunLoopRunInMode(.defaultMode, 0.3, true) == .handledSource {}
+        drain()
         frameView.layoutSubtreeIfNeeded()
         frameView.displayIfNeeded()
         guard let rep = snapshot.image() else { return nil }

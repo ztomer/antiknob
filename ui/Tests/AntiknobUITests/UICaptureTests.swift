@@ -30,10 +30,26 @@ private struct Ink {
 
 /// The frame as premultiplied RGBA bytes, alpha composited onto black as
 /// goh's loader does, read straight from memory rather than per-pixel NSColor.
-private struct Pixels {
+private struct Pixels: Equatable {
     let w: Int
     let h: Int
     let px: [UInt8]
+
+    /// Whether a channel steps by more than 24 to the pixel right of this one
+    /// or below it. Written flat: it runs millions of times unoptimised.
+    func isEdge(_ x: Int, _ y: Int) -> Bool {
+        px.withUnsafeBufferPointer { p in
+            var i = (y * w + x) * 4
+            let end = i + 3, below = w * 4
+            while i < end {
+                let here = Int16(p[i])
+                let right = here - Int16(p[i + 4]), down = here - Int16(p[i + below])
+                if right > 24 || right < -24 || down > 24 || down < -24 { return true }
+                i += 1
+            }
+            return false
+        }
+    }
 }
 
 private func pixels(_ rep: NSBitmapImageRep) -> Pixels {
@@ -52,9 +68,8 @@ private func pixels(_ rep: NSBitmapImageRep) -> Pixels {
     return Pixels(w: w, h: h, px: px)
 }
 
-private func ink(_ rep: NSBitmapImageRep) -> Ink {
-    let frame = pixels(rep)
-    let w = frame.w, h = frame.h, px = frame.px
+private func ink(_ frame: Pixels) -> Ink {
+    let w = frame.w, h = frame.h
     let y0 = Int(Double(h) * 0.05), y1 = min(Int(Double(h) * 0.90), h - 1)
     let x1 = w - 1
     var rows = Set<Int>(), cols = Set<Int>()
@@ -62,12 +77,7 @@ private func ink(_ rep: NSBitmapImageRep) -> Ink {
     for y in stride(from: y0, to: y1, by: 2) {
         for x in stride(from: 0, to: x1, by: 2) {
             samples += 1
-            let i = (y * w + x) * 4, r = i + 4, b = i + w * 4
-            var step = 0
-            for c in 0..<3 {
-                step = max(step, abs(Int(px[i + c]) - Int(px[r + c])), abs(Int(px[i + c]) - Int(px[b + c])))
-            }
-            if step > 24 {
+            if frame.isEdge(x, y) {
                 edges += 1
                 cols.insert(x * 16 / max(x1, 1))
                 rows.insert((y - y0) * 16 / max(y1 - y0, 1))
@@ -79,20 +89,14 @@ private func ink(_ rep: NSBitmapImageRep) -> Ink {
 
 /// Edge samples inside `box` (pixels, top-left origin), at full resolution:
 /// the steps of more than 24 to the right or below that text strokes make.
-private func edges(_ rep: NSBitmapImageRep, in box: CGRect) -> Int {
-    let frame = pixels(rep)
-    let w = frame.w, px = frame.px
+private func edges(_ frame: Pixels, in box: CGRect) -> Int {
+    let w = frame.w
     let x0 = max(Int(box.minX), 0), x1 = min(Int(box.maxX), w - 1)
     let y0 = max(Int(box.minY), 0), y1 = min(Int(box.maxY), frame.h - 1)
     var count = 0
     for y in y0..<max(y1, y0) {
-        for x in x0..<max(x1, x0) {
-            let i = (y * w + x) * 4, r = i + 4, b = i + w * 4
-            var step = 0
-            for c in 0..<3 {
-                step = max(step, abs(Int(px[i + c]) - Int(px[r + c])), abs(Int(px[i + c]) - Int(px[b + c])))
-            }
-            if step > 24 { count += 1 }
+        for x in x0..<max(x1, x0) where frame.isEdge(x, y) {
+            count += 1
         }
     }
     return count
@@ -113,19 +117,19 @@ private func selectedLabelBox(_ frame: UICapture.Frame) -> CGRect? {
     )
 }
 
-/// Drawn once for the whole suite: each frame takes a run-loop turn.
+/// Drawn and read into memory once for the whole suite.
 @MainActor
-private let drawn = UICapture.frames()
+private let drawn = UICapture.frames().map { ($0, pixels($0.image)) }
 
 @MainActor
-private let drawnMenus = UICapture.menuFrames()
+private let drawnMenus = UICapture.menuFrames().map { ($0, pixels($0.image)) }
 
 @MainActor
 @Suite("Offscreen capture")
 struct UICaptureTests {
     @Test("every tab draws in light and in dark")
     func everyTabInBothAppearances() {
-        let names = Set(drawn.map(\.name))
+        let names = Set(drawn.map(\.0.name))
         let wanted = Set(UICapture.appearances.flatMap { look in
             TabSelection.allCases.map { "settings-\(UICapture.tabName($0))-\(look.name)" }
         })
@@ -134,44 +138,40 @@ struct UICaptureTests {
 
     @Test("each frame is a page, not a blank")
     func everyFrameCarriesSpreadInk() {
-        for frame in drawn {
-            let measured = ink(frame.image)
+        for (frame, image) in drawn {
+            let measured = ink(image)
             #expect(measured.isPage, "\(frame.name): \(measured)")
         }
     }
 
     @Test("light and dark differ, and no two tabs are one picture")
     func framesDiffer() {
-        let frames = drawn
-        let data = Dictionary(uniqueKeysWithValues: frames.map {
-            ($0.name, $0.image.representation(using: .png, properties: [:]) ?? Data())
-        })
-        for tab in TabSelection.allCases.map(UICapture.tabName) {
-            #expect(data["settings-\(tab)-light"] != data["settings-\(tab)-dark"],
-                    "\(tab): light and dark photographed alike")
+        for (n, one) in drawn.enumerated() {
+            for other in drawn[(n + 1)...] where one.1 == other.1 {
+                Issue.record("\(one.0.name) and \(other.0.name) are the same picture")
+            }
         }
-        #expect(Set(data.values).count == frames.count, "two frames are the same picture")
     }
 
     @Test("the selected tab's label carries text ink in every frame")
     func selectedTabLabelIsDrawn() {
-        for frame in drawn {
+        for (frame, image) in drawn {
             guard let box = selectedLabelBox(frame) else {
                 Issue.record("\(frame.name): no tab strip found")
                 continue
             }
             // An unselected label's box measures 400..650; the selected one
             // measured 0 in every frame when the capture used cacheDisplay.
-            let ink = edges(frame.image, in: box)
+            let ink = edges(image, in: box)
             #expect(ink >= 40, "\(frame.name): \(ink) edge samples where the selected label sits")
         }
     }
 
     @Test("the menu-bar menu draws in light and in dark, and is a page")
     func menuIsDrawn() {
-        #expect(Set(drawnMenus.map(\.name)) == Set(UICapture.appearances.map { "menu-\($0.name)" }))
-        for frame in drawnMenus {
-            let measured = ink(frame.image)
+        #expect(Set(drawnMenus.map(\.0.name)) == Set(UICapture.appearances.map { "menu-\($0.name)" }))
+        for (frame, image) in drawnMenus {
+            let measured = ink(image)
             #expect(measured.isPage, "\(frame.name): \(measured)")
         }
     }

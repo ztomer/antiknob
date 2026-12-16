@@ -52,16 +52,20 @@ extension ConfigStore {
     /// sent. Picking a layer moved a checkmark and changed no behaviour, on
     /// a menu whose entire purpose is switching layers. `SocketClient.setLayer`
     /// existed the whole time and had no callers.
-    func setActiveLayer(_ index: Int) {
+    ///
+    /// The task ends once the answer, and the status read it sets off, are
+    /// published.
+    @discardableResult
+    func setActiveLayer(_ index: Int) -> Task<Void, Never> {
         let previous = activeLayerIdx
         // Moved at once so the menu answers the click, then corrected by the
         // daemon's reply -- or put back if it refuses.
         activeLayerIdx = index
         let rpc = self.rpc
-        Task.detached(priority: .userInitiated) {
+        return Task.detached(priority: .userInitiated) { [weak self] in
             do {
                 try rpc.setLayer(index)
-                await MainActor.run { [weak self] in self?.refreshStatus() }
+                await self?.refreshStatus().value
             } catch {
                 await MainActor.run { [weak self] in
                     self?.activeLayerIdx = previous
@@ -71,14 +75,17 @@ extension ConfigStore {
         }
     }
 
-    public func bindSlots(layer: Int? = nil) {
+    /// The task ends once the result, and the two reads a flash sets off,
+    /// are published.
+    @discardableResult
+    public func bindSlots(layer: Int? = nil) -> Task<Void, Never> {
         isBindingSlots = true
         let rpc = self.rpc
-        Task.detached(priority: .userInitiated) {
+        return Task.detached(priority: .userInitiated) {
             do {
                 let status = try rpc.bindSlots(layer: layer)
-                await MainActor.run { [weak self] in
-                    guard let self else { return }
+                let reads: [Task<Void, Never>] = await MainActor.run { [weak self] in
+                    guard let self else { return [] }
                     self.isBindingSlots = false
                     // Say when the light cannot have followed: the daemon
                     // syncs the active host layer's mode after a flash, and
@@ -97,9 +104,9 @@ extension ConfigStore {
                     // The knob's mode changed underneath the layer panes;
                     // they must not keep drawing the old answer. Same as
                     // flashKeymap below, which already did this.
-                    self.refreshKnobMode()
-                    self.refreshStatus()
+                    return [self.refreshKnobMode(), self.refreshStatus()]
                 }
+                for read in reads { await read.value }
             } catch {
                 await MainActor.run { [weak self] in
                     self?.isBindingSlots = false
@@ -183,8 +190,12 @@ extension ConfigStore {
         }
     }
 
-    /// The daemon's own command table, read off the main actor.
+    /// The daemon's own command table, read off the main actor. Counted while
+    /// it runs, so the offscreen capture can tell a pane that is still
+    /// reading from one that is done.
     func fetchCommands() async throws -> [DaemonCommand] {
+        commandReads += 1
+        defer { commandReads -= 1 }
         let rpc = self.rpc
         return try await Task.detached(priority: .userInitiated) {
             try rpc.listCommands()

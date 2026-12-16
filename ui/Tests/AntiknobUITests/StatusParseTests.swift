@@ -14,24 +14,17 @@ import Testing
 
 @Suite("Status parsing")
 struct StatusParseTests {
-    @Test func anEmptyPayloadClaimsNothing() {
-        let parsed = StatusParse.parse([:])
-        #expect(parsed.hardwareFound == false)
-        #expect(parsed.product == "Not detected")
-        #expect(parsed.transport == "disconnected")
-        #expect(parsed.devices.isEmpty)
-        #expect(parsed.tapActive == false)
-        #expect(parsed.tapError == nil)
-    }
-
-    /// "Not detected" and a model name are different claims. A device that
-    /// is absent must never be described by the name of a device.
-    @Test func anAbsentDeviceIsNeverGivenAModelName() {
+    /// "Not detected" and a model name are different claims: an absent device
+    /// must never be described by the name of a device.
+    @Test func aPayloadWithNoDeviceClaimsNothing() {
         for payload in [[:], ["devices": []] as [String: Any]] {
             let parsed = StatusParse.parse(payload)
             #expect(parsed.hardwareFound == false)
             #expect(parsed.product == "Not detected")
-            #expect(parsed.product != StatusParse.unnamedDevice)
+            #expect(parsed.transport == "disconnected")
+            #expect(parsed.devices.isEmpty)
+            #expect(parsed.tapActive == false)
+            #expect(parsed.tapError == nil)
         }
     }
 

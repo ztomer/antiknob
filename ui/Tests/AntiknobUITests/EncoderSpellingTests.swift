@@ -159,31 +159,3 @@ struct RoundTripPreservationTests {
         #expect(back.layers.first?.led == "rainbow")
     }
 }
-
-/// An older build of this app wrote the wrong spellings, and those files are
-/// somebody's configuration. Reading them has to keep working.
-@Suite("files written by older builds still load")
-struct LegacySpellingTests {
-    @Test("the openURL spelling is still accepted")
-    func openURLStillDecodes() throws {
-        #expect(
-            try JSONDecoder().decode(Action.self, from: Data(#"{"type":"openURL","url":"x"}"#.utf8))
-                == .openURL(url: "x")
-        )
-    }
-
-    @Test("the bundleId spelling is still accepted")
-    func bundleIdStillDecodes() throws {
-        let json = #"{"type":"launchApp","bundleId":"com.apple.Safari"}"#
-        #expect(
-            try JSONDecoder().decode(Action.self, from: Data(json.utf8))
-                == .launchApp(bundleId: "com.apple.Safari")
-        )
-    }
-
-    @Test("the delayMs spelling is still accepted")
-    func delayMsStillDecodes() throws {
-        let json = #"{"key":8,"mods":["cmd"],"label":"C","delayMs":120}"#
-        #expect(try JSONDecoder().decode(SeqStep.self, from: Data(json.utf8)).delayMs == 120)
-    }
-}

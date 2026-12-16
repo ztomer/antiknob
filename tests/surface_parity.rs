@@ -11,7 +11,7 @@
 //! on one surface and not the other unless the table says so, in a sentence.
 
 use antiknob::api::registry::{self, Kind, On, Reach};
-use antiknob::api::types::all_tools;
+use antiknob::api::types::{all_tools, Command};
 use antiknob::protocol::Action;
 use antiknob::vocabulary::{KEY_NAMES, MEDIA_NAMES, MODIFIER_NAMES, MOUSE_NAMES};
 
@@ -21,6 +21,23 @@ fn the_mcp_tool_list_is_exactly_what_the_registry_exposes() {
     let expected: Vec<&str> = registry::for_surface(true).map(|s| s.name).collect();
     assert_eq!(tools, expected);
     assert_ne!(tools.len(), 0);
+}
+
+/// The daemon answers exactly the tools the table lists: a row renamed away
+/// from its `Command` is a tool every call of which is refused, and a
+/// `Command` with no row is one nobody is told about. serde names every
+/// method it knows when handed one it does not.
+#[test]
+fn every_listed_tool_is_a_method_the_daemon_knows() {
+    let refusal = serde_json::from_value::<Command>(serde_json::json!({"method": "?"}))
+        .expect_err("'?' is no method")
+        .to_string();
+    let (_, known) = refusal.split_once("expected one of ").expect("the list");
+    let mut known: Vec<&str> = known.split(", ").map(|m| m.trim_matches('`')).collect();
+    let mut listed: Vec<&str> = registry::for_surface(true).map(|s| s.name).collect();
+    known.sort_unstable();
+    listed.sort_unstable();
+    assert_eq!(listed, known);
 }
 
 /// A tool's schema comes from the table, so this checks the GENERATION:

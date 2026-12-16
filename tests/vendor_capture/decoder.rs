@@ -22,11 +22,10 @@
 //! that walked `len` entries would get wrong, and precisely what the captured
 //! Calculator frame (`0x0092`, non-zero high byte) exists to settle.
 //!
-//! It is also the shared half of the two oracle test files — `vendor_capture_oracle.rs`
-//! (provenance, and re-deriving each frame from this repo's producers) and
-//! `vendor_capture_decode.rs` (the format claims themselves) — which include it
-//! with `#[path]` rather than each carrying their own copy of the fixture
-//! loader. One description of a capture, or the point is lost.
+//! Both halves of this crate read frames through it: `oracle.rs` (provenance,
+//! and re-deriving each frame from this repo's producers) and `claims.rs` (the
+//! format claims themselves). One description of a capture, or the point is
+//! lost.
 
 use antiknob::firmware::{FD_ENTRY_LEN, FD_HEADER_LEN, FD_KIND_KEYBOARD, REPORT_LEN};
 

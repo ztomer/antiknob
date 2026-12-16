@@ -7,7 +7,6 @@ use antiknob::host::{HostAction, HostConfig, HostLayer};
 use serde_json::json;
 use std::fs;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 fn temp_api_dir(name: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("antiknob_e2e_{}_{}", name, std::process::id()));
@@ -29,7 +28,6 @@ fn test_e2e_socket_server_and_client_roundtrip() {
 
     let _server =
         SocketServer::start(sock_path.clone(), ctx).expect("failed to start socket server");
-    std::thread::sleep(Duration::from_millis(100));
 
     // 1. get_status
     let status_res = call_daemon_socket(&sock_path, &Command::GetStatus {}).unwrap();
@@ -100,7 +98,6 @@ fn test_socket_permissions_and_ping() {
     let ctx = ApiContext::new(config_path, None);
     let _server =
         SocketServer::start(sock_path.clone(), ctx).expect("failed to start socket server");
-    std::thread::sleep(Duration::from_millis(100));
 
     // Verify 0600 socket permissions
     let meta = fs::metadata(&sock_path).unwrap();
@@ -135,21 +132,21 @@ fn test_socket_dos_bounded_read_protection() {
     let ctx = ApiContext::new(config_path, None);
     let _server =
         SocketServer::start(sock_path.clone(), ctx).expect("failed to start socket server");
-    std::thread::sleep(Duration::from_millis(100));
 
-    // 1. Send >64KB of characters without newline
+    // 1. One byte past the limit, with no newline. Exactly one: whatever the
+    // server left unread when it closes could cost the client the answer.
     let mut stream = UnixStream::connect(&sock_path).unwrap();
-    let oversized = vec![b'x'; 70_000];
-    let _ = stream.write_all(&oversized);
-    let _ = stream.write_all(b"\n");
-    let _ = stream.flush();
+    stream
+        .write_all(&vec![b'x'; antiknob::policy::MAX_REQUEST_SIZE + 1])
+        .unwrap();
 
-    let mut reader = BufReader::new(stream);
     let mut resp = String::new();
-    let _ = reader.read_line(&mut resp);
+    BufReader::new(stream).read_line(&mut resp).unwrap();
 
-    // Bounded line reader must reject payload with -32600 error
-    assert!(resp.contains("-32600") || resp.is_empty());
+    // Refused for its size. The read timeout answers -32600 too, so the code
+    // alone would pass a server with no bound at all.
+    assert!(resp.contains("-32600"), "{resp:?}");
+    assert!(resp.contains("bytes limit"), "{resp:?}");
 
     // 2. Server must remain healthy and accept subsequent valid requests
     let ping_res = call_daemon_socket(&sock_path, &Command::Ping {}).unwrap();
@@ -173,7 +170,6 @@ fn test_json_rpc_error_handling() {
     let ctx = ApiContext::new(config_path, None);
     let _server =
         SocketServer::start(sock_path.clone(), ctx).expect("failed to start socket server");
-    std::thread::sleep(Duration::from_millis(100));
 
     // 1. Malformed JSON returns -32700
     let mut stream = UnixStream::connect(&sock_path).unwrap();

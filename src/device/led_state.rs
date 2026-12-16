@@ -174,7 +174,7 @@ pub fn led_verdict(packet: &[u8], read: &Result<u8>) -> LedVerdict {
 
 /// THE LED writer: init, write, then read the layer's mode back on the same
 /// handle and compare. `send_led` is private so no path can write an LED
-/// mode and report nothing about it (`tests/led_write_confirmed.rs`).
+/// mode and report nothing about it (`tests/source_rules.rs`).
 ///
 /// # Errors
 ///

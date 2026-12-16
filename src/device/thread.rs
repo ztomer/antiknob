@@ -19,7 +19,7 @@
 //!
 //! Consequence: nothing outside `src/device/` may reach the `hidapi` crate.
 //! Handles are obtained only inside a `with_hid` / `with_device` job. Pinned
-//! structurally by `tests/hid_thread_affinity.rs`.
+//! structurally by `tests/source_rules.rs`.
 //!
 //! Second contract, same thread: the enumeration is REFRESHED before every
 //! job. `HidApi::new` takes one snapshot of the bus, and a long-lived

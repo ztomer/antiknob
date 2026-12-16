@@ -107,6 +107,15 @@ struct WireFormatTests {
                 == .launchApp(bundleId: "com.apple.Finder"))
     }
 
+    /// `openURL` is what this app wrote until 2026-10-04: a file from then
+    /// must still load.
+    @Test("a web action decodes from either spelling")
+    func openUrlAcceptsBothSpellings() throws {
+        for tag in ["openUrl", "openURL"] {
+            #expect(try decode(Action.self, #"{"type":"\#(tag)","url":"x"}"#) == .openURL(url: "x"), "\(tag)")
+        }
+    }
+
     @Test("a sequence step's delay decodes from either spelling")
     func delayAcceptsBothSpellings() throws {
         #expect(try decode(SeqStep.self, #"{"key":8,"delay_ms":120}"#).delayMs == 120)

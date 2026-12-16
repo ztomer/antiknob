@@ -117,6 +117,9 @@ public final class ConfigStore: ObservableObject {
         pollTimer?.invalidate()
     }
 
+    /// `fetchCommands` calls that have not answered yet.
+    var commandReads = 0
+
     // MARK: - Initial Load and Polling
 
     func loadInitial() {
@@ -143,9 +146,13 @@ public final class ConfigStore: ObservableObject {
     /// Read the firmware's slot table and record what it says. Failure
     /// leaves the mode nil, which presents as "unknown" -- never as one of
     /// the two real modes, because not knowing is not the same as knowing.
-    func refreshKnobMode() {
+    ///
+    /// The task ends when the answer is published, so a caller that has to
+    /// see the result awaits `.value`; the panes drop it.
+    @discardableResult
+    func refreshKnobMode() -> Task<Void, Never> {
         let rpc = self.rpc
-        Task.detached(priority: .utility) {
+        return Task.detached(priority: .utility) {
             let reply = try? rpc.getKnobMode()
             let mode = reply?["mode"] as? String
             let binding = reply?["device_binding_summary"] as? String
@@ -203,9 +210,11 @@ public final class ConfigStore: ObservableObject {
         cfg = fromDaemon
     }
 
-    func refreshStatus() {
+    /// The task ends when the status is published (see `refreshKnobMode`).
+    @discardableResult
+    func refreshStatus() -> Task<Void, Never> {
         let client = self.rpc
-        Task.detached(priority: .utility) {
+        return Task.detached(priority: .utility) {
             let connected = client.isConnected()
             // One parser for both sources; see `StatusParse`. The daemon is
             // asked first and the CLI is the fallback for when it is down.
@@ -298,7 +307,7 @@ public final class ConfigStore: ObservableObject {
             task.waitUntilExit()
             try? await Task.sleep(for: .milliseconds(500))
             await MainActor.run { [weak self] in
-                self?.refreshStatus()
+                _ = self?.refreshStatus()
             }
         }
     }

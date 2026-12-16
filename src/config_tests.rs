@@ -34,8 +34,6 @@ fn cfg(rows: usize, columns: usize, buttons: Vec<Vec<&str>>, knobs: usize) -> De
     }
 }
 
-/// The layout is the only thing that says where knob slots land, so the
-/// count it yields is what `key_id_for_knob` is handed.
 fn temp_home(tag: &str) -> PathBuf {
     std::env::temp_dir().join(format!("antiknob-cfg-{}-{}", std::process::id(), tag))
 }
@@ -146,6 +144,8 @@ fn the_third_layer_uses_the_multicoloured_mode() {
     );
 }
 
+/// The layout is the only thing that says where knob slots land, so the
+/// count it yields is what `key_id_for_knob` is handed.
 #[test]
 fn the_button_count_comes_from_the_declared_grid() {
     // VK01: one row of three keys.

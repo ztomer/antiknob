@@ -1,7 +1,7 @@
 //! The six built-in workflow presets.
 //!
 //! Consumed by `host::migrate` to seed a daemon host config, and pinned by
-//! `tests/unit_tests.rs` (every action string must parse).
+//! `tests/packets.rs` (every action string must parse).
 
 #[derive(Debug, Clone)]
 pub struct Preset {

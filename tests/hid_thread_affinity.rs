@@ -18,12 +18,6 @@
 //! concurrent callers must not trap) and the structure (nothing outside
 //! `src/device.rs` may name hidapi or hold a `HidDevice`).
 
-use std::path::{Path, PathBuf};
-
-fn crate_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
 /// Behavioural pin. Before the fix this trapped inside CoreFoundation with
 /// SIGTRAP; the process died, so the assertion below never mattered -- a
 /// clean exit *is* the assertion. Runs with or without hardware attached:
@@ -92,58 +86,4 @@ fn every_hid_job_re_enumerates_the_bus() {
         after >= before + 3,
         "expected one re-enumeration per job, counter went {before} -> {after}"
     );
-}
-
-/// Structural pin: the `hidapi` crate is reachable only from `src/device/`.
-///
-/// Naming `device::HidDevice` in a signature is fine -- a handle can only be
-/// *obtained* inside a `with_hid` / `with_device` job, because `HidApi::new`
-/// and `open_device_on` live behind this wall. Reaching the crate directly
-/// is what lets a caller build one on the wrong thread and resurrect the
-/// crash class, so that is what fails here rather than in production.
-#[test]
-fn hidapi_is_confined_to_the_device_module() {
-    let src = crate_root().join("src");
-    let owner = crate_root().join("src/device");
-    let mut offenders = Vec::new();
-    let mut scanned = 0usize;
-
-    let mut stack = vec![src];
-    while let Some(path) = stack.pop() {
-        if path.is_dir() {
-            for entry in std::fs::read_dir(&path).expect("read src dir") {
-                stack.push(entry.expect("dir entry").path());
-            }
-            continue;
-        }
-        if path.extension().and_then(|e| e.to_str()) != Some("rs") || path.starts_with(&owner) {
-            continue;
-        }
-        scanned += 1;
-        let text = std::fs::read_to_string(&path).expect("read source");
-        for token in ["hidapi::", "use hidapi", "extern crate hidapi"] {
-            if text.contains(token) {
-                offenders.push(format!("{} names {:?}", rel(&path), token));
-            }
-        }
-    }
-
-    // Calibration: a scope that matched nothing would pass vacuously.
-    assert!(
-        scanned > 5,
-        "expected to scan the crate's modules, only saw {scanned} files"
-    );
-    assert!(
-        offenders.is_empty(),
-        "the hidapi crate must stay inside src/device/; \
-         reach handles through device::with_hid / device::with_device:\n{}",
-        offenders.join("\n")
-    );
-}
-
-fn rel(path: &Path) -> String {
-    path.strip_prefix(crate_root())
-        .unwrap_or(path)
-        .display()
-        .to_string()
 }

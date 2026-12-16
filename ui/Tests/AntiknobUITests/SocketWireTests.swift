@@ -68,9 +68,6 @@ struct SocketWireTests {
     @Test("an error reply throws instead of returning a result")
     func errorReplyThrows() {
         let data = Data(#"{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"busy"}}"#.utf8)
-        #expect(throws: SocketError.self) {
-            try SocketWire.decodeResponse(data)
-        }
         do {
             _ = try SocketWire.decodeResponse(data)
             Issue.record("an error reply was accepted as a result")

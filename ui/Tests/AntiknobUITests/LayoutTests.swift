@@ -23,8 +23,7 @@ private func width(_ s: String) -> CGFloat {
     return (s as NSString).size(withAttributes: [.font: font]).width
 }
 
-/// Every label that can be shown *in* a dropdown, from the enums that own
-/// them wherever one exists.
+/// Every label that can be shown *in* a dropdown, from what owns it.
 private var everyDropdownLabel: [String] {
     var labels: [String] = []
     labels += KeymapTemplate.allCases.map(\.rawValue)
@@ -32,13 +31,7 @@ private var everyDropdownLabel: [String] {
     labels += SlotMemoryGroup.allCases.map(\.label)
     labels += auxTitles.values
     labels += MouseButton.allCases.map { "Click \($0.rawValue)" }
-    // Mirrors the literal arms of LayerDetail.currentTitle. Kept in sync by
-    // hand; the enum-backed lists above are the ones that can grow silently.
-    labels += [
-        "None", "Keystroke", "Scroll Up", "Scroll Down", "Sequence",
-        "Media", "Open App", "Website", "Open File", "Quit App",
-        "Hotkey Switch"
-    ]
+    labels += ActionPreset.fixedTitles.values
     return labels
 }
 

@@ -1,9 +1,6 @@
 use super::*;
 use crate::firmware::LED_MODE_NAMES;
 
-/// This knob ignores the colour bytes -- three different values all came
-/// out red -- but the 16-key variant sharing its product id honours
-/// them, so they must still be well-formed: base at 5-7, per-key from 8.
 #[test]
 fn layers_past_the_firmware_three_refuse_on_every_write_path() {
     // Every LED write (CLI led, led-probe, MCP set_led, upload, daemon
@@ -19,6 +16,9 @@ fn layers_past_the_firmware_three_refuse_on_every_write_path() {
     }
 }
 
+/// This knob ignores the colour bytes -- three different values all came
+/// out red -- but the 16-key variant sharing its product id honours
+/// them, so they must still be well-formed: base at 5-7, per-key from 8.
 #[test]
 fn the_base_colour_and_palette_sit_where_the_protocol_says() {
     let p = build_led_packet(0, "static blue").expect("packet");
@@ -78,17 +78,6 @@ fn the_colour_names_and_their_legacy_aliases_reach_the_same_modes() {
     }
 }
 
-/// Every mode the device has must be nameable, or `led-read` reports a
-/// live mode as unknown and `led-probe` cannot walk them all.
-#[test]
-fn every_mode_the_device_has_is_named_and_buildable() {
-    assert_eq!(LED_MODE_NAMES.len(), 6);
-    for (mode, name) in LED_MODE_NAMES.iter().enumerate() {
-        let p = build_led_packet(0, name).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(p[4] as usize, mode, "{name}");
-    }
-}
-
 /// The number mapping agrees with the packet builder everywhere they
 /// overlap: canonical names hit their own index, aliases hit the same
 /// mode the packet carries, and unknown words are `None` rather than a
@@ -137,6 +126,8 @@ fn the_init_packet_is_the_one_the_firmware_requires() {
     assert_eq!(p.len(), 64);
 }
 
+/// Every mode the device has must be nameable, or `led-read` reports a
+/// live mode as unknown and `led-probe` cannot walk them all.
 #[test]
 fn the_mode_table_matches_the_hardware_tested_one() {
     // Named for what the knob shows, not for the reference project's
@@ -239,12 +230,4 @@ fn a_per_key_write_is_never_skipped_on_a_matching_mode() {
     assert_eq!(skippable_mode_number("rgb"), Some(5));
     assert_eq!(skippable_mode_number("rgb keys=vendor"), None);
     assert_eq!(skippable_mode_number("off keys=vendor"), None);
-}
-
-/// Specs without `keys=` are byte-for-byte what they were.
-#[test]
-fn specs_without_keys_keep_their_layout() {
-    let p = build_led_packet(0, "static blue").unwrap();
-    assert_eq!(&p[BASE_COLOR_OFFSET..BASE_COLOR_OFFSET + 3], &[0, 0, 255]);
-    assert_eq!(&p[PALETTE_OFFSET..PALETTE_OFFSET + 3], &[0, 0, 255]);
 }

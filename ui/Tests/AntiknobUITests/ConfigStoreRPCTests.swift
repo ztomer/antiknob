@@ -13,18 +13,6 @@ import Testing
 
 @testable import AntiknobUI
 
-/// Waits for a main-actor condition the store reaches from a detached task.
-/// Bounded, so a store that never gets there fails instead of hanging.
-@MainActor
-private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
-    let deadline = ContinuousClock.now + .seconds(5)
-    while ContinuousClock.now < deadline {
-        if condition() { return true }
-        try? await Task.sleep(for: .milliseconds(5))
-    }
-    return condition()
-}
-
 /// A completion's result carried back to the test. Not `Sendable` in general
 /// (a slot dump is `[[String: Any]]`); safe here because the completion runs
 /// once and the test reads it only after it has.
@@ -129,11 +117,11 @@ struct ConfigStoreWriteRPCTests: RPCSuite {
     func setActiveLayerSuccess() async {
         let rpc = FakeDaemonRPC()
         let s = store(rpc)
-        s.setActiveLayer(1)
+        let switched = s.setActiveLayer(1)
         #expect(s.activeLayerIdx == 1, "moved at once, so the menu answers the click")
-        #expect(await eventually { rpc.calls.contains("setLayer(1)") })
+        await switched.value
         // The reply triggers a status refresh, which asks the daemon.
-        #expect(await eventually { rpc.calls.contains("isConnected()") })
+        #expect(rpc.calls == ["setLayer(1)", "isConnected()", "getStatus()"])
         #expect(s.activeLayerIdx == 1)
     }
 
@@ -143,8 +131,7 @@ struct ConfigStoreWriteRPCTests: RPCSuite {
         rpc.failure = Refused()
         let s = store(rpc)
         s.activeLayerIdx = 0
-        s.setActiveLayer(1)
-        #expect(await eventually { s.statusMessage != nil })
+        await s.setActiveLayer(1).value
         #expect(s.activeLayerIdx == 0)
         #expect(s.statusMessage == "Layer switch failed: refused by the fake")
     }
@@ -155,22 +142,22 @@ struct ConfigStoreWriteRPCTests: RPCSuite {
     func bindSlotsWithBacklight() async {
         let rpc = FakeDaemonRPC()
         let s = store(rpc, led: "breathing")
-        s.bindSlots(layer: 2)
+        let flashed = s.bindSlots(layer: 2)
         #expect(s.isBindingSlots, "the button reads busy until the reply")
-        #expect(await eventually { !s.isBindingSlots })
+        await flashed.value
+        #expect(!s.isBindingSlots)
         #expect(s.statusMessage == "Flashed 15 slot bindings")
         #expect(rpc.calls.first == "bindSlots(2)")
         // The knob's mode changed underneath the panes: both are re-read.
-        #expect(await eventually { rpc.calls.contains("getKnobMode()") })
-        #expect(await eventually { rpc.calls.contains("isConnected()") })
+        #expect(rpc.calls.contains("getKnobMode()"))
+        #expect(rpc.calls.contains("isConnected()"))
     }
 
     @Test("a successful flash says when the light cannot have followed")
     func bindSlotsWithoutBacklight() async {
         let rpc = FakeDaemonRPC()
         let s = store(rpc, led: "  ")
-        s.bindSlots()
-        #expect(await eventually { s.statusMessage != nil })
+        await s.bindSlots().value
         #expect(
             s.statusMessage
                 == "Flashed 15 slot bindings — active layer names no backlight mode, light unchanged"
@@ -183,8 +170,7 @@ struct ConfigStoreWriteRPCTests: RPCSuite {
         let rpc = FakeDaemonRPC()
         rpc.failure = Refused()
         let s = store(rpc)
-        s.bindSlots()
-        #expect(await eventually { s.statusMessage != nil })
+        await s.bindSlots().value
         #expect(!s.isBindingSlots)
         #expect(s.statusMessage == "Bind error: refused by the fake")
     }
@@ -356,8 +342,7 @@ struct ConfigStoreReadRPCTests: RPCSuite {
             "knob_key_ids": [2, 3, 4, 5, 6]
         ]
         let s = store(rpc)
-        s.refreshKnobMode()
-        #expect(await eventually { s.knobModeRaw != nil })
+        await s.refreshKnobMode().value
         #expect(s.knobModeRaw == "host-translate")
         #expect(s.deviceBindingSummary == "layer 1 carries the chords")
         #expect(s.knobButtons == 1)
@@ -369,12 +354,12 @@ struct ConfigStoreReadRPCTests: RPCSuite {
         let rpc = FakeDaemonRPC()
         rpc.knobModeReply = ["mode": "standalone"]
         let s = store(rpc)
-        s.refreshKnobMode()
-        #expect(await eventually { s.knobModeRaw == "standalone" })
+        await s.refreshKnobMode().value
+        #expect(s.knobModeRaw == "standalone")
 
         rpc.failure = Refused()
-        s.refreshKnobMode()
-        #expect(await eventually { s.knobModeRaw == nil })
+        await s.refreshKnobMode().value
+        #expect(s.knobModeRaw == nil)
         #expect(s.deviceBindingSummary == nil)
         #expect(s.knobButtons == nil)
         #expect(s.knobKeyIds == nil)
@@ -417,9 +402,8 @@ struct ConfigStoreReadRPCTests: RPCSuite {
             "active_layer": 1
         ]
         let s = store(rpc)
-        s.refreshStatus()
-        #expect(await eventually { s.daemonConnected })
-        #expect(await eventually { s.socketPath != nil })
+        await s.refreshStatus().value
+        #expect(s.daemonConnected)
         #expect(s.hardwareConnected)
         #expect(s.transport == "usb")
         #expect(s.tapActive)

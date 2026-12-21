@@ -1,0 +1,20 @@
+# cargo-deny policy (house Rust rules 2-4, GOH.CARGODENY): goh bans runs
+# `cargo deny check -D unmatched-skip -D advisory-not-detected advisories bans` on this lock,
+# offline, on goh's own advisory copy. Every skip and ignore is a RATCHET: one that matches
+# nothing is red, so it is deleted the day its cause moves.
+
+[graph]
+all-features = true
+targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+
+[advisories]
+unmaintained = "all"
+unsound = "all"
+yanked = "deny"
+ignore = []
+
+[bans]
+multiple-versions = "deny"
+skip = [
+    { crate = "miniz_oxide@0.8.9", reason = "miniz_oxide 0.8.9 only for png v0.18.1; flate2 v1.1.11 already on 0.9.1" },
+]

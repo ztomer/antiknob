@@ -13,9 +13,9 @@
 # that only `--all-targets` would reach.
 #
 # NO `cargo audit` here (GOH.AUDITONCE, 2026-11-17): goh's rust_gate.sh
-# (layer 1, tools/gate.sh) already audits this repo's Cargo.lock through
-# goh's advisory-db wrapper, with the deny list on its command line, this
-# repo's `.cargo/audit.toml` ignore ratchet, and goh's shared advisory
+# (layer 1, tools/gate.sh) already judges this repo's Cargo.lock with
+# `goh bans` (cargo deny), by this repo's `deny.toml`, its ignore ratchet,
+# and goh's shared advisory
 # rulings. A second, raw audit here judged the same lock without the shared
 # rulings and refused the v0.130.0 pin push on RUSTSEC-2026-0543 (chrono via
 # rmcp), which the gate's own audit had passed.

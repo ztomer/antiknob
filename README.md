@@ -278,14 +278,14 @@ Quality gates cover both halves, each with a measured coverage floor:
 | Layer | What it runs |
 | --- | --- |
 | structural | emoji, conflict markers, file length, shell lint, secrets |
-| rust | `fmt`, `clippy -D warnings`, cargo manifest lints, no-`#[allow]`, coverage floor |
+| rust | `fmt`, `clippy -D warnings`, cargo manifest lints, no-`#[allow]`, coverage floor, `cargo deny` (advisories, one version of each crate) |
 | swift | `swiftlint --strict`, a **cold** warnings-as-errors build, `swift test`, coverage floor |
-| repo | the Rust test suite, `cargo audit` |
+| repo | the Rust test suite |
 
 `--staged` is the fast pre-commit scope; `--full` is the pre-push scope. There
 is no hosted CI: a push is judged on the machine that makes it.
 
-One ratchet keeps the debt shrink-only: [.cargo/audit.toml](.cargo/audit.toml)
+One ratchet keeps the debt shrink-only: [deny.toml](deny.toml)
 holds the dependency-advisory ignores -- every entry states why it may stand,
 and one whose advisory stops firing is deleted rather than left to rot. The
 Swift lint has no baseline any more (its last five entries were fixed), so a
@@ -306,7 +306,7 @@ coverage floors do and do not mean.
 | [FINDINGS.md](FINDINGS.md) | The original 2026 porting analysis of `/Applications/ANTICATER.app`. Historical: its device IDs are the `1189:884x` family, not this `514c:8850` knob. |
 | [REFERENCES.md](REFERENCES.md) | Where each fact came from, and what each source is NOT good for. |
 | [BATTERY_RESEARCH.md](BATTERY_RESEARCH.md) | Research notes on radio-mode drain and power reporting. No code depends on it. |
-| [.cargo/audit.toml](.cargo/audit.toml) | `cargo audit` deny list and the advisory-ignore ratchet. |
+| [deny.toml](deny.toml) | `cargo deny` policy: advisories, one version of each crate, and the ignore ratchet. |
 | [ui/Package.swift](ui/Package.swift) | The SwiftUI app as an SPM package, so the house Swift gate can reach it. |
 | [ui/.swiftlint.yml](ui/.swiftlint.yml) | Lint rules, with the reason for each deviation from the defaults. |
 

@@ -138,7 +138,7 @@ fn main() -> Result<()> {
         agent::uninstall(&programs::run, &home_dir()?)?;
         return Ok(());
     }
-    let cfg = load_or_default(&config_path)?;
+    let cfg = load_or_default(&config_path);
     if cli.login_item.install_login_item {
         agent::install(&programs::run, &home_dir()?, &config_path)?;
         return Ok(());

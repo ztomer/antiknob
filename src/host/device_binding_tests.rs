@@ -198,7 +198,7 @@ fn recording_one_layer_creates_the_config_and_survives_a_reload() {
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
     assert_eq!(record_bound_layers(&path, &[1]).unwrap(), vec![1]);
     let text = std::fs::read_to_string(&path).unwrap();
-    let cfg = crate::host::HostConfig::load_json(&text);
+    let cfg = crate::host::HostConfig::parse(&text).unwrap();
     assert_eq!(cfg.bound_device_layers, vec![1]);
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
@@ -244,7 +244,7 @@ fn recording_preserves_the_rest_of_the_config() {
     std::fs::write(&path, original.to_json_pretty()).unwrap();
 
     record_bound_layers(&path, &[2]).unwrap();
-    let cfg = crate::host::HostConfig::load_json(&std::fs::read_to_string(&path).unwrap());
+    let cfg = crate::host::HostConfig::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
     assert_eq!(cfg.bound_device_layers, vec![2]);
     assert_eq!(cfg.scroll_lines_per_detent, 11);
     assert!(!cfg.double_tap_switch);
@@ -261,7 +261,10 @@ fn an_unparseable_config_is_refused_rather_than_overwritten() {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, "{ this is not json").unwrap();
     let err = record_bound_layers(&path, &[0]).expect_err("must refuse");
-    assert!(err.to_string().contains("refusing to overwrite"), "{err}");
+    assert!(
+        format!("{err:#}").contains("refusing to overwrite"),
+        "{err:#}"
+    );
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
         "{ this is not json",

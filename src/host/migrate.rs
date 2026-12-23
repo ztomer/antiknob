@@ -335,7 +335,7 @@ mod tests {
         // Only the six expected button warnings.
         assert_eq!(warnings.len(), 6);
         // Migrated config still round-trips through the defensive loader.
-        assert_eq!(HostConfig::load_json(&cfg.to_json_pretty()), cfg);
+        assert_eq!(HostConfig::parse(&cfg.to_json_pretty()), Ok(cfg));
     }
 
     #[test]

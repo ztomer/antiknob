@@ -36,14 +36,17 @@ struct SettingsFile: Sendable {
         } catch {
             return .unreadable(error.localizedDescription)
         }
-        guard let config = try? JSONDecoder().decode(Config.self, from: data) else {
-            return .unreadable("\(url.lastPathComponent) is not valid settings JSON.")
+        let config: Config
+        do {
+            config = try JSONDecoder().decode(Config.self, from: data)
+        } catch {
+            let what = (error as? DecodingError)?.summary ?? error.localizedDescription
+            return .unreadable("\(url.lastPathComponent) is not readable settings: \(what).")
         }
-        // `Config` decodes leniently, so damaged layers arrive as none. The
-        // app never saves none, and the daemon refuses such a file too
-        // (`HostConfig::try_load_json`).
+        // The app never saves none, and the daemon refuses such a file too
+        // (`HostConfig::parse`).
         guard !config.layers.isEmpty else {
-            return .unreadable("\(url.lastPathComponent) has no layers that can be read.")
+            return .unreadable("\(url.lastPathComponent) has no layers.")
         }
         return .read(config)
     }

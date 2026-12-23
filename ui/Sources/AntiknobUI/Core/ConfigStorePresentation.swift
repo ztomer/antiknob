@@ -24,15 +24,17 @@ extension ConfigStore {
 
     /// What an edit does while the daemon is stopped.
     var editsWithoutDaemon: String {
-        unreadableSettings == nil ? "changes are saved but not applied" : "changes are not saved"
+        notSavedNotice == nil ? "changes are saved but not applied" : "changes are not saved"
     }
 
-    /// Why nothing is being saved, and the way out. nil when edits are saved.
+    /// Why nothing is being saved, and the way out, or why the last edit was
+    /// not. nil when edits are saved.
     var notSavedNotice: String? {
-        unreadableSettings.map {
-            "\($0) What is shown here may not match your file, which is left as it is. "
-                + "Repair or remove ~/\(AppConstants.Socket.hostConfigSubpath), then return to this window."
+        guard let unreadableSettings else {
+            return saveError.map { "Your last change was not saved. \($0)" }
         }
+        return "\(unreadableSettings) What is shown here may not match your file, which is left as it is. "
+            + "Repair or remove ~/\(AppConstants.Socket.hostConfigSubpath), then return to this window."
     }
 
     var transportDisplay: String { status.transportDisplay }

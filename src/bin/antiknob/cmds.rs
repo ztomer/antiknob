@@ -65,24 +65,33 @@ pub fn run_status(json: bool) -> Result<()> {
     }
     Ok(())
 }
-/// One line on the daemon: answering or not, and whether its tap is up.
-fn print_daemon(daemon: &serde_json::Value) {
+/// The daemon: answering or not, whether its tap is up, and whether it has
+/// the settings.
+pub fn daemon_text(daemon: &serde_json::Value) -> String {
     let socket = daemon["socket"].as_str().unwrap_or("?");
-    match (
+    let said = match (
         daemon["answering"].as_bool(),
         daemon["tap_active"].as_bool(),
     ) {
         (Some(true), Some(true)) => {
-            goh_tui::outln!("{OK} Daemon answering at {socket}; keyboard tap active.");
+            format!("{OK} Daemon answering at {socket}; keyboard tap active.")
         }
         (Some(true), _) => {
-            goh_tui::outln!("{WARN} Daemon answering at {socket}, but its keyboard tap is off.");
-            if let Some(e) = daemon["tap_error"].as_str() {
-                println!("        {e}");
+            let off = format!("{WARN} Daemon answering at {socket}, but its keyboard tap is off.");
+            match daemon["tap_error"].as_str() {
+                Some(e) => format!("{off}\n        {e}"),
+                None => off,
             }
         }
-        _ => goh_tui::outln!("{START} No daemon answering at {socket}."),
+        _ => format!("{START} No daemon answering at {socket}."),
+    };
+    match daemon["settings_error"].as_str() {
+        Some(e) => format!("{said}\n{WARN} The daemon does not have your settings: {e}"),
+        None => said,
     }
+}
+pub fn print_daemon(daemon: &serde_json::Value) {
+    goh_tui::outln!("{}", daemon_text(daemon));
 }
 
 /// The layout file to act on: the explicit argument, else the one in
@@ -408,14 +417,15 @@ pub fn run_import_presets(out: Option<PathBuf>, force: bool) -> Result<()> {
     }
     let json = cfg.to_json_pretty();
     if let Some(path) = out {
-        if path.exists() && !force {
+        // Asked without following a link: one whose target is away is there.
+        if path.symlink_metadata().is_ok() && !force {
             goh_tui::outln!(
                 "{ERR} {} exists; refusing to overwrite without --force.",
                 path.display()
             );
             return Ok(());
         }
-        std::fs::write(&path, &json)?;
+        host::config_backup::write_with_backup(&path, &json)?;
         goh_tui::outln!("{OK} Wrote host config to {}.", path.display());
     } else {
         println!("--- host.json ---");

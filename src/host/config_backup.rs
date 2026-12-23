@@ -54,14 +54,19 @@ pub fn rotate(config_path: &Path) {
 
 /// Write the config, keeping the version it replaces.
 ///
+/// Every writer of the settings file comes through here, so this is where a
+/// file nobody could read is left as it is.
+///
 /// Written to a temporary file and renamed, so a process that dies mid-write
 /// leaves the old file intact rather than a truncated one. `fs::write`
 /// truncates first, which is a window where the config is half a file.
 ///
 /// # Errors
 ///
-/// Fails when the backup, the temporary file or the rename fails.
+/// Fails when what is there cannot be read (see `settings_file::writable`),
+/// or the directory, the temporary file or the rename fails.
 pub fn write_with_backup(config_path: &Path, contents: &str) -> Result<()> {
+    super::settings_file::writable(config_path)?;
     if let Some(parent) = config_path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -86,17 +91,23 @@ mod tests {
         d
     }
 
+    /// Settings with one layer of this name: only readable settings may be
+    /// written over.
+    fn settings(name: &str) -> String {
+        format!(r#"{{"layers": [{{"name": "{name}"}}]}}"#)
+    }
+
     #[test]
     fn the_replaced_version_is_kept() {
         let dir = tmpdir("keep");
         let cfg = dir.join("host.json");
-        write_with_backup(&cfg, "first").expect("write");
-        write_with_backup(&cfg, "second").expect("write");
+        write_with_backup(&cfg, &settings("first")).expect("write");
+        write_with_backup(&cfg, &settings("second")).expect("write");
 
-        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), "second");
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), settings("second"));
         assert_eq!(
             std::fs::read_to_string(&slots(&cfg)[0]).unwrap(),
-            "first",
+            settings("first"),
             "slot 1 must hold what the last write replaced"
         );
     }
@@ -108,13 +119,13 @@ mod tests {
         let dir = tmpdir("age");
         let cfg = dir.join("host.json");
         for n in 0..4 {
-            write_with_backup(&cfg, &format!("v{n}")).expect("write");
+            write_with_backup(&cfg, &settings(&format!("v{n}"))).expect("write");
         }
         let slots = slots(&cfg);
-        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), "v3");
-        assert_eq!(std::fs::read_to_string(&slots[0]).unwrap(), "v2");
-        assert_eq!(std::fs::read_to_string(&slots[1]).unwrap(), "v1");
-        assert_eq!(std::fs::read_to_string(&slots[2]).unwrap(), "v0");
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), settings("v3"));
+        assert_eq!(std::fs::read_to_string(&slots[0]).unwrap(), settings("v2"));
+        assert_eq!(std::fs::read_to_string(&slots[1]).unwrap(), settings("v1"));
+        assert_eq!(std::fs::read_to_string(&slots[2]).unwrap(), settings("v0"));
     }
 
     /// Only `KEEP` versions are kept, or the directory grows without bound
@@ -124,7 +135,7 @@ mod tests {
         let dir = tmpdir("bound");
         let cfg = dir.join("host.json");
         for n in 0..(KEEP + 6) {
-            write_with_backup(&cfg, &format!("v{n}")).expect("write");
+            write_with_backup(&cfg, &settings(&format!("v{n}"))).expect("write");
         }
         let present = slots(&cfg).iter().filter(|p| p.exists()).count();
         assert_eq!(present, KEEP);
@@ -137,8 +148,8 @@ mod tests {
     fn the_first_write_has_nothing_to_keep() {
         let dir = tmpdir("first");
         let cfg = dir.join("host.json");
-        write_with_backup(&cfg, "only").expect("write");
-        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), "only");
+        write_with_backup(&cfg, &settings("only")).expect("write");
+        assert_eq!(std::fs::read_to_string(&cfg).unwrap(), settings("only"));
         assert!(!slots(&cfg)[0].exists());
     }
 
@@ -148,7 +159,7 @@ mod tests {
     fn no_temporary_file_survives_a_successful_write() {
         let dir = tmpdir("tmp");
         let cfg = dir.join("host.json");
-        write_with_backup(&cfg, "done").expect("write");
+        write_with_backup(&cfg, &settings("done")).expect("write");
         let leftovers: Vec<_> = std::fs::read_dir(&dir)
             .unwrap()
             .filter_map(std::result::Result::ok)

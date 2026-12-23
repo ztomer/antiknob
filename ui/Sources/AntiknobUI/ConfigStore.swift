@@ -14,6 +14,7 @@ private struct StatusSnapshot: @unchecked Sendable {
     let devices: [[String: Any]]
     let tapActive: Bool
     let tapError: String?
+    let settingsError: String?
     let activeLayer: Int?
 }
 
@@ -27,10 +28,7 @@ public final class ConfigStore: ObservableObject {
 
     @Published var cfg: Config = Config.defaultPOC {
         didSet {
-            if !syncing, unreadableSettings == nil {
-                applyConfig(cfg)
-                lastSaved = Date()
-            }
+            if !syncing, unreadableSettings == nil { applyConfig(cfg) }
         }
     }
 
@@ -43,11 +41,13 @@ public final class ConfigStore: ObservableObject {
     @Published var tapActive: Bool = false
     @Published var tapError: String?
     @Published var lastSaved: Date?
-    /// Why the settings file could not be read, while the daemon is down.
+    /// Why the settings file could not be read, by this app or the daemon.
     /// While this is set, what is on screen did not come from the file, so
     /// no edit is saved and `lastSaved` does not move. It clears when real
     /// settings load.
     @Published var unreadableSettings: String?
+    /// Why the last edit was not saved. The next one is tried all the same.
+    @Published var saveError: String?
     @Published var activeLayerIdx: Int = 0
     @Published var statusMessage: String?
     @Published var isBindingSlots: Bool = false
@@ -233,6 +233,7 @@ public final class ConfigStore: ObservableObject {
                 devices: parsed.devices,
                 tapActive: parsed.tapActive,
                 tapError: parsed.tapError,
+                settingsError: parsed.settingsError,
                 activeLayer: parsed.activeLayer
             )
 
@@ -254,8 +255,13 @@ public final class ConfigStore: ObservableObject {
                     self.activeLayerIdx = active
                 }
                 self.checkStartOnLogin()
-                // The daemon came up: its settings replace the stand-ins.
-                if snapshot.connected, self.unreadableSettings != nil { self.loadSettings() }
+                guard snapshot.connected else { return }
+                if let why = snapshot.settingsError {
+                    if self.unreadableSettings != why { self.unreadableSettings = why }
+                } else if self.unreadableSettings != nil {
+                    // The daemon has settings: they replace the stand-ins.
+                    self.loadSettings()
+                }
             }
         }
     }
@@ -334,24 +340,34 @@ public final class ConfigStore: ObservableObject {
         // this, every test that assigns `cfg` rewrites the user's config.
         guard persists else { return }
         persistAttempts += 1
+        let attempt = persistAttempts
+        let previous = lastWrite
         let connected = self.daemonConnected
         let client = self.rpc
         lastWrite = Task.detached(priority: .userInitiated) { [weak self] in
-            do {
-                if connected {
-                    try client.setConfig(newConfig)
-                } else {
-                    try client.saveConfigToDisk(newConfig)
-                }
-            } catch {
-                // Fallback to disk if socket failed
-                do {
-                    try client.saveConfigToDisk(newConfig)
-                } catch let refused as UnreadableSettings {
-                    await MainActor.run { self?.unreadableSettings = refused.why }
-                } catch {}
-            }
+            // One at a time, and only the newest: each write is the whole
+            // config, so an older one landing last would undo an edit.
+            await previous?.value
+            if let newest = await self?.persistAttempts, newest != attempt { return }
+            let outcome = Result { try Self.save(newConfig, through: client, connected: connected) }
+            await self?.report(outcome)
         }
+    }
+
+    /// Hand the config to the daemon, or to the file when the daemon cannot
+    /// be reached. A daemon that answers no has decided: writing the file
+    /// here would go round it.
+    private nonisolated static func save(
+        _ config: Config, through client: any DaemonRPC, connected: Bool
+    ) throws {
+        if connected {
+            do {
+                return try client.setConfig(config)
+            } catch let refused as SocketError where refused.isAnswer {
+                throw refused
+            } catch {}  // Not reached: the file is the way left.
+        }
+        try client.saveConfigToDisk(config)
     }
 
     public func reloadFromSource() {
@@ -369,19 +385,34 @@ public final class ConfigStore: ObservableObject {
             if config != cfg { cfg = config }
             daemonConnected = true
             unreadableSettings = nil
+            saveError = nil
             return
         }
         switch rpc.loadConfigFromDisk() {
         case .read(let config):
             if config != cfg { cfg = config }
             unreadableSettings = nil
+            saveError = nil
         case .missing:
             unreadableSettings = nil
         case .unreadable(let why):
             unreadableSettings = why
         }
     }
+}
 
-    // MARK: - Device Operations
+// MARK: - What Became of a Save
 
+extension ConfigStore {
+    fileprivate func report(_ outcome: Result<Void, any Error>) {
+        switch outcome {
+        case .success:
+            saveError = nil
+            lastSaved = Date()
+        case .failure(let refused as UnreadableSettings):
+            unreadableSettings = refused.why
+        case .failure(let error):
+            saveError = error.localizedDescription
+        }
+    }
 }

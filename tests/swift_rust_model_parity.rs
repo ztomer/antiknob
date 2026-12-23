@@ -103,29 +103,19 @@ fn every_action_the_app_can_encode_decodes_and_keeps_its_value() {
     }
 }
 
-/// The `delayMs` arm, which parses and still loses the value.
+/// The `delayMs` arm, which used to parse and lose the value.
 ///
-/// A test that only asserted "it decodes" would pass on the broken spelling:
-/// serde ignores the unknown key, so `{"delayMs":40}` is a perfectly good
-/// `SeqStep` with `delay_ms: None`. The assertion has to be on the VALUE.
+/// A test that only asserted "it decodes" passed on that: serde ignores an
+/// unknown key, so the step came back with no delay. The assertion has to be
+/// on the VALUE. The app writes `delay_ms`; its older files say `delayMs`,
+/// and both sides read those (`settings_agreement.rs`).
 #[test]
 fn a_sequence_delay_survives_the_wire() {
-    let snake: antiknob::host::SeqStep =
-        serde_json::from_str(r#"{"key":8,"mods":["cmd"],"label":"C","delay_ms":40}"#)
-            .expect("the app writes delay_ms");
-    assert_eq!(snake.delay_ms, Some(40), "the inter-step pause was dropped");
-
-    // And the spelling that silently loses it, named as the defect it is. If
-    // this ever starts decoding to Some, the app's older files are readable
-    // again and this assertion should be revisited -- not deleted.
-    let camel: antiknob::host::SeqStep =
-        serde_json::from_str(r#"{"key":8,"mods":["cmd"],"label":"C","delayMs":40}"#)
-            .expect("an unknown key is ignored, not refused");
-    assert_eq!(
-        camel.delay_ms, None,
-        "`delayMs` now decodes; if that is intended, update the app's encoder's \
-         comment, which says it does not"
-    );
+    for key in ["delay_ms", "delayMs"] {
+        let json = format!(r#"{{"key":8,"mods":["cmd"],"label":"C","{key}":40}}"#);
+        let step: antiknob::host::SeqStep = serde_json::from_str(&json).unwrap();
+        assert_eq!(step.delay_ms, Some(40), "{key}: the pause was dropped");
+    }
 }
 
 /// A whole `host.json` as the app writes it, virtual layers included.
@@ -164,10 +154,7 @@ fn an_app_written_config_survives_with_its_virtual_layers() {
       "boundDeviceLayers": [0, 1, 2]
     }"#;
 
-    let cfg = HostConfig::try_load_json(json).expect(
-        "the daemon must read what the app writes; load_json would silently \
-                 substitute the defaults, losing every layer",
-    );
+    let cfg = HostConfig::try_load_json(json).expect("the daemon must read what the app writes");
 
     assert_eq!(cfg.layers.len(), 1);
     let layer = &cfg.layers[0];

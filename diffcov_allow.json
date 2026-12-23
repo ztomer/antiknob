@@ -2,6 +2,11 @@
   "entries": [
     {
       "file": "src/bin/antiknob-daemon/main.rs",
+      "text": "let cfg = load_or_default(&config_path);",
+      "reason": "startup: the next statements build the event tap and serve the real socket, so only a running daemon reaches it"
+    },
+    {
+      "file": "src/bin/antiknob-daemon/main.rs",
       "text": "\"{START} Loaded {} (double-tap switch: {})\",",
       "reason": "startup: the next statements build the event tap and serve the real socket, so only a running daemon reaches it"
     },

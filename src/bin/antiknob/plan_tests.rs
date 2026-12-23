@@ -143,9 +143,63 @@ fn presets_are_written_once_and_never_over_a_file_unasked() {
     };
     let written = import(false);
     assert!(antiknob::host::HostConfig::try_load_json(&written).is_some());
-    std::fs::write(&path, "mine").unwrap();
-    assert_eq!(import(false), "mine");
+    let mine = r#"{"layers": [{"name": "Mine"}]}"#;
+    std::fs::write(&path, mine).unwrap();
+    assert_eq!(import(false), mine);
     assert_eq!(import(true), written);
+    let kept = std::fs::read_to_string(dir.0.join("host.json.1")).unwrap();
+    assert_eq!(kept, mine, "--force must leave a way back");
+}
+
+#[test]
+fn status_says_when_the_daemon_does_not_have_the_settings() {
+    let mut daemon = serde_json::json!({
+        "socket": "/s", "answering": true, "tap_active": true,
+        "tap_error": null, "settings_error": null
+    });
+    let fine = cmds::daemon_text(&daemon);
+    assert_eq!(fine, "✓ Daemon answering at /s; keyboard tap active.");
+    daemon["settings_error"] = "host.json is damaged.".into();
+    let said = cmds::daemon_text(&daemon);
+    let warning = "\n⚠ The daemon does not have your settings: host.json is damaged.";
+    assert_eq!(said, fine + warning);
+
+    daemon["settings_error"] = serde_json::Value::Null;
+    daemon["tap_active"] = false.into();
+    let off = cmds::daemon_text(&daemon);
+    assert_eq!(
+        off,
+        "⚠ Daemon answering at /s, but its keyboard tap is off."
+    );
+    daemon["tap_error"] = "no grant".into();
+    assert_eq!(cmds::daemon_text(&daemon), off + "\n        no grant");
+    daemon["answering"] = false.into();
+    assert_eq!(cmds::daemon_text(&daemon), "→ No daemon answering at /s.");
+    cmds::print_daemon(&daemon);
+}
+
+/// `--force` replaces settings, never a file nobody could read, and a link
+/// whose target is away is there even though it leads nowhere.
+#[test]
+fn presets_never_replace_what_cannot_be_read() {
+    let dir = Dir::new("presets-unreadable");
+    let path = dir.0.join("host.json");
+    let import = |force| {
+        run(Call::ImportPresets {
+            out: Some(path.clone()),
+            force,
+        })
+    };
+    std::fs::write(&path, "{").unwrap();
+    assert!(import(true).is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{");
+    std::fs::remove_file(&path).unwrap();
+
+    let away = dir.0.join("away.json");
+    std::os::unix::fs::symlink(&away, &path).unwrap();
+    import(false).unwrap();
+    assert!(import(true).is_err());
+    assert!(!away.exists(), "the presets were written through the link");
 }
 
 /// Each command, given what it cannot use, says which, and stops there.

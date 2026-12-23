@@ -328,6 +328,7 @@ pub fn daemon_report(socket_path: &Path) -> Value {
             "tap_active": v.get("tap_active").cloned().unwrap_or(Value::Null),
             "tap_error": v.get("tap_error").cloned().unwrap_or(Value::Null),
             "tap_events_seen": v.get("tap_events_seen").cloned().unwrap_or(Value::Null),
+            "settings_error": v.get("settings_error").cloned().unwrap_or(Value::Null),
         }),
         Err(e) => json!({
             "socket": socket_path,

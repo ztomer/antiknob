@@ -21,9 +21,9 @@ import Foundation
 ///
 /// The alternative, a raw-JSON passthrough, was rejected: it would preserve
 /// bytes this app cannot interpret and would then be free to write them back
-/// wrong. Re-decoding into the same types the daemon uses means an action
-/// this app cannot represent shows up as `.none` in the copy, which is
-/// visible, rather than as a silently mangled file.
+/// wrong. Decoding into the same types the daemon uses means a variant this
+/// app cannot represent makes the file unreadable here, which the window
+/// says, rather than a silently mangled file.
 struct LayerVariant: Codable, Equatable, Hashable, Sendable {
     var name: String
     var apps: [String] = []
@@ -56,16 +56,12 @@ struct LayerVariant: Codable, Equatable, Hashable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decode(String.self, forKey: .name)
-        apps = (try? c.decodeIfPresent([String].self, forKey: .apps)) ?? []
-        twistL = (try? c.decodeIfPresent(Action.self, forKey: .twistL))
-            ?? (try? c.decodeIfPresent(Action.self, forKey: .twist_l)) ?? .none
-        twistR = (try? c.decodeIfPresent(Action.self, forKey: .twistR))
-            ?? (try? c.decodeIfPresent(Action.self, forKey: .twist_r)) ?? .none
-        holdTwistL = (try? c.decodeIfPresent(Action.self, forKey: .holdTwistL))
-            ?? (try? c.decodeIfPresent(Action.self, forKey: .hold_twist_l)) ?? .none
-        holdTwistR = (try? c.decodeIfPresent(Action.self, forKey: .holdTwistR))
-            ?? (try? c.decodeIfPresent(Action.self, forKey: .hold_twist_r)) ?? .none
-        press = (try? c.decodeIfPresent(Action.self, forKey: .press)) ?? .none
+        apps = try c.value([String].self, .apps) ?? []
+        twistL = try c.value(Action.self, .twistL, .twist_l) ?? .none
+        twistR = try c.value(Action.self, .twistR, .twist_r) ?? .none
+        holdTwistL = try c.value(Action.self, .holdTwistL, .hold_twist_l) ?? .none
+        holdTwistR = try c.value(Action.self, .holdTwistR, .hold_twist_r) ?? .none
+        press = try c.value(Action.self, .press) ?? .none
     }
 
     func encode(to encoder: Encoder) throws {

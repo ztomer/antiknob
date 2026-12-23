@@ -51,6 +51,8 @@ struct KeyChordSpec: Codable, Equatable, Hashable, Sendable {
     var mods: [String]
     var label: String?
 
+    enum CodingKeys: String, CodingKey { case key, mods, label }
+
     var display: String {
         var s = ""
         if mods.contains("ctrl") { s += "⌃" }
@@ -72,9 +74,10 @@ struct SeqStep: Codable, Equatable, Hashable, Sendable {
         case key, mods, label
         // `delay_ms`, not `delayMs`. `SeqStep` on the daemon side declares no
         // `rename_all`, so its field really is snake_case. Writing `delayMs`
-        // here did not fail -- serde ignores the unknown key -- it silently
+        // here did not fail -- serde ignored the unknown key -- it silently
         // read the delay back as nil, so every inter-step pause the user set
-        // in this app was dropped on the way to the device.
+        // in this app was dropped on the way to the device. The daemon reads
+        // the old spelling now, as an alias.
         case delay_ms
         // DECODE ONLY, and that is the point: a config written by an older
         // build of this app carries `delayMs`, and somebody set those pauses
@@ -93,13 +96,9 @@ struct SeqStep: Codable, Equatable, Hashable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         key = try c.decodeIfPresent(UInt16.self, forKey: .key)
-        mods = try c.decodeIfPresent([String].self, forKey: .mods)
-        label = try c.decodeIfPresent(String.self, forKey: .label)
-        if let d = try c.decodeIfPresent(Int.self, forKey: .delayMs) {
-            delayMs = d
-        } else {
-            delayMs = try c.decodeIfPresent(Int.self, forKey: .delay_ms)
-        }
+        mods = try c.value([String].self, .mods)
+        label = try c.value(String.self, .label)
+        delayMs = try c.optional(UInt64.self, .delayMs, .delay_ms).map(Int.init(clamping:))
     }
 
     func encode(to encoder: Encoder) throws {
@@ -141,13 +140,17 @@ enum Action: Codable, Equatable, Hashable, Sendable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        let t = (try? c.decode(String.self, forKey: .type)) ?? "none"
-        if let action = try Action.decodeInput(t, c) {
+        let t = try c.decode(String.self, forKey: .type)
+        if t == "none" {
+            self = .none
+        } else if let action = try Action.decodeInput(t, c) {
             self = action
         } else if let action = try Action.decodeTarget(t, c) {
             self = action
         } else {
-            self = .none
+            throw DecodingError.dataCorruptedError(
+                forKey: .type, in: c, debugDescription: "unknown action \"\(t)\""
+            )
         }
     }
 
@@ -158,16 +161,14 @@ enum Action: Codable, Equatable, Hashable, Sendable {
     ) throws -> Action? {
         switch t {
         case "scroll":
-            let l = try? c.decodeIfPresent(Int32.self, forKey: .lines)
-            return .scroll(lines: l ?? nil)
+            return .scroll(lines: try c.optional(Int32.self, .lines))
         case "keyChord":
             let k = try c.decode(UInt16.self, forKey: .key)
-            let m = (try? c.decode([String].self, forKey: .mods)) ?? []
-            let lbl = try? c.decodeIfPresent(String.self, forKey: .label)
+            let m = try c.value([String].self, .mods) ?? []
+            let lbl = try c.value(String.self, .label)
             return .keyChord(key: k, mods: m, label: lbl)
         case "sequence":
-            let s = (try? c.decode([SeqStep].self, forKey: .steps)) ?? []
-            return .sequence(steps: s)
+            return .sequence(steps: try c.value([SeqStep].self, .steps) ?? [])
         case "aux":
             let k = try c.decode(AuxKey.self, forKey: .key)
             return .aux(key: k.unified)
@@ -186,27 +187,24 @@ enum Action: Codable, Equatable, Hashable, Sendable {
     ) throws -> Action? {
         switch t {
         case "launchApp":
-            return .launchApp(bundleId: bundleId(c))
+            return .launchApp(bundleId: try bundleId(c))
         case "openURL", "openUrl":
             return .openURL(url: try c.decode(String.self, forKey: .url))
         case "openPath":
             return .openPath(path: try c.decode(String.self, forKey: .path))
         case "quitApp":
-            let f = try? c.decodeIfPresent(Bool.self, forKey: .force)
-            return .quitApp(bundleId: bundleId(c), force: f ?? nil)
+            return .quitApp(bundleId: try bundleId(c), force: try c.value(Bool.self, .force))
         case "hotkeySwitch":
-            let f = try? c.decodeIfPresent(KeyChordSpec.self, forKey: .first)
-            let s = try? c.decodeIfPresent(KeyChordSpec.self, forKey: .second)
-            return .hotkeySwitch(first: f ?? nil, second: s ?? nil)
+            let first = try c.optional(KeyChordSpec.self, .first)
+            return .hotkeySwitch(first: first, second: try c.optional(KeyChordSpec.self, .second))
         default:
             return nil
         }
     }
 
-    /// Either spelling of the bundle id, camelCase first; empty when absent.
-    private static func bundleId(_ c: KeyedDecodingContainer<CodingKeys>) -> String {
-        (try? c.decode(String.self, forKey: .bundleId))
-            ?? (try? c.decode(String.self, forKey: .bundle_id)) ?? ""
+    /// Either spelling of the bundle id, camelCase first.
+    private static func bundleId(_ c: KeyedDecodingContainer<CodingKeys>) throws -> String {
+        try c.value(String.self, .bundleId) ?? c.decode(String.self, forKey: .bundle_id)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -253,10 +251,9 @@ enum Action: Codable, Equatable, Hashable, Sendable {
             // `#[serde(tag = "type", rename_all = "camelCase")]`, and that
             // renames the VARIANTS; renaming a struct variant's FIELDS needs
             // `rename_all_fields`, which it does not have. So the field stays
-            // `bundle_id` and this app used to write a key the daemon cannot
-            // read at all -- and because `bundle_id` has no `#[serde(default)]`,
-            // one such action made the WHOLE host.json undecodable, so
-            // `load_json` fell back to the defaults and every layer was lost.
+            // `bundle_id`, and this app used to write `bundleId`, which made
+            // the WHOLE host.json undecodable for the daemon. It reads that
+            // spelling now, as an alias, for the files that still hold it.
             try c.encode(bundleId, forKey: .bundle_id)
         case .openURL(let url):
             try c.encode("openUrl", forKey: .type)
@@ -326,17 +323,13 @@ struct LayerConfig: Codable, Equatable, Hashable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decode(String.self, forKey: .name)
-        twistL = (try? c.decodeIfPresent(Action.self, forKey: .twistL))
-            ?? (try? c.decodeIfPresent(Action.self, forKey: .twist_l)) ?? nil
-        twistR = (try? c.decodeIfPresent(Action.self, forKey: .twistR))
-            ?? (try? c.decodeIfPresent(Action.self, forKey: .twist_r)) ?? nil
-        holdTwistL = (try? c.decodeIfPresent(Action.self, forKey: .holdTwistL))
-            ?? (try? c.decodeIfPresent(Action.self, forKey: .hold_twist_l)) ?? nil
-        holdTwistR = (try? c.decodeIfPresent(Action.self, forKey: .holdTwistR))
-            ?? (try? c.decodeIfPresent(Action.self, forKey: .hold_twist_r)) ?? nil
-        press = try? c.decodeIfPresent(Action.self, forKey: .press)
-        led = (try? c.decodeIfPresent(String.self, forKey: .led)) ?? nil
-        variants = (try? c.decodeIfPresent([LayerVariant].self, forKey: .variants)) ?? []
+        twistL = try c.value(Action.self, .twistL, .twist_l)
+        twistR = try c.value(Action.self, .twistR, .twist_r)
+        holdTwistL = try c.value(Action.self, .holdTwistL, .hold_twist_l)
+        holdTwistR = try c.value(Action.self, .holdTwistR, .hold_twist_r)
+        press = try c.value(Action.self, .press)
+        led = try c.optional(String.self, .led)
+        variants = try c.value([LayerVariant].self, .variants) ?? []
     }
 
     func encode(to encoder: Encoder) throws {
@@ -409,7 +402,7 @@ struct Config: Codable, Equatable, Sendable {
         case layerHotkey, layer_hotkey
         case layerHotkeyBack, layer_hotkey_back
         case scrollLinesPerDetent, scroll_lines_per_detent
-        case boundDeviceLayers, bound_device_layers
+        case boundDeviceLayers, bound_device_layers, boundDeviceLayer
     }
 
     init(layers: [LayerConfig] = [], doubleTapSwitch: Bool = true, doubleTapWindow: Double = 0.25,
@@ -426,19 +419,19 @@ struct Config: Codable, Equatable, Sendable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        layers = (try? c.decode([LayerConfig].self, forKey: .layers)) ?? []
-        doubleTapSwitch = (try? c.decode(Bool.self, forKey: .doubleTapSwitch))
-            ?? (try? c.decode(Bool.self, forKey: .double_tap_switch)) ?? true
-        doubleTapWindow = (try? c.decode(Double.self, forKey: .doubleTapWindow))
-            ?? (try? c.decode(Double.self, forKey: .double_tap_window)) ?? 0.25
-        layerHotkey = (try? c.decodeIfPresent(KeyChordSpec.self, forKey: .layerHotkey))
-            ?? (try? c.decodeIfPresent(KeyChordSpec.self, forKey: .layer_hotkey)) ?? nil
-        layerHotkeyBack = (try? c.decodeIfPresent(KeyChordSpec.self, forKey: .layerHotkeyBack))
-            ?? (try? c.decodeIfPresent(KeyChordSpec.self, forKey: .layer_hotkey_back)) ?? nil
-        scrollLinesPerDetent = (try? c.decode(Int32.self, forKey: .scrollLinesPerDetent))
-            ?? (try? c.decode(Int32.self, forKey: .scroll_lines_per_detent)) ?? 3
-        boundDeviceLayers = (try? c.decode([Int].self, forKey: .boundDeviceLayers))
-            ?? (try? c.decode([Int].self, forKey: .bound_device_layers)) ?? []
+        layers = try c.decode([LayerConfig].self, forKey: .layers)
+        doubleTapSwitch = try c.value(Bool.self, .doubleTapSwitch, .double_tap_switch) ?? true
+        doubleTapWindow = try c.value(Double.self, .doubleTapWindow, .double_tap_window) ?? 0.25
+        layerHotkey = try c.optional(KeyChordSpec.self, .layerHotkey, .layer_hotkey)
+        layerHotkeyBack = try c.optional(KeyChordSpec.self, .layerHotkeyBack, .layer_hotkey_back)
+        scrollLinesPerDetent = try c.value(Int32.self, .scrollLinesPerDetent, .scroll_lines_per_detent) ?? 3
+        if let bound = try c.value([UInt8].self, .boundDeviceLayers, .bound_device_layers) {
+            boundDeviceLayers = bound.map(Int.init)
+        } else {
+            // The retired key, which the daemon folds into the list the same
+            // way (`migrate_bound_layer_key`).
+            boundDeviceLayers = (try? c.decode(UInt8.self, forKey: .boundDeviceLayer)).map { [Int($0)] } ?? []
+        }
     }
 
     func encode(to encoder: Encoder) throws {

@@ -238,32 +238,18 @@ pub(crate) fn run_standalone(layers: &[u8]) -> String {
 /// so that case records NOTHING and returns `None` rather than picking one
 /// and being wrong about it.
 ///
-/// An unreadable or absent config is replaced with the defaults rather than
-/// failing: the flash has already landed by the time this runs, and losing
-/// the record is better than reporting a successful flash as an error. A
-/// config that exists but cannot be PARSED is a different matter and is not
-/// silently overwritten -- see `HostConfig::try_load_json`.
+/// An absent config is made from the defaults rather than failing. One that
+/// is there and cannot be read is left as it is -- see `settings_file`.
 ///
 /// # Errors
 ///
-/// Fails when the config exists but cannot be parsed, or the record cannot be written.
+/// Fails when the config exists but cannot be read, or the record cannot be written.
 pub fn record_bound_layers(path: &Path, layers: &[u8]) -> Result<Vec<u8>> {
-    let mut cfg = match std::fs::read_to_string(path) {
-        Ok(text) => super::HostConfig::try_load_json(&text).ok_or_else(|| {
-            anyhow::anyhow!(
-                "{} exists but is not readable host config; refusing to overwrite it",
-                path.display()
-            )
-        })?,
-        Err(_) => super::HostConfig::default_config(),
-    };
+    let mut cfg = super::settings_file::load(path).or_default();
     let mut recorded: Vec<u8> = layers.to_vec();
     recorded.sort_unstable();
     recorded.dedup();
     cfg.bound_device_layers.clone_from(&recorded);
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
     crate::host::config_backup::write_with_backup(path, &cfg.to_json_pretty())
         .with_context(|| format!("cannot write {}", path.display()))?;
     Ok(recorded)

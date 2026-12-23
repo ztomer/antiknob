@@ -4,8 +4,10 @@
 //! `run_observe` and `run_active` both diverge.
 
 use antiknob::api::TapHealth;
+use antiknob::host::config_backup::write_with_backup;
 use antiknob::host::engine::{EngineEvent, FiredAction};
 use antiknob::host::output::plan;
+use antiknob::host::settings_file::{self, OnDisk};
 use antiknob::host::tap::TapEngine;
 use antiknob::host::HostConfig;
 use antiknob::policy::{LOOP_TICK_MS, TAP_REBUILD_DELAY_SECS};
@@ -16,6 +18,7 @@ use super::tray::{TrayAction, TrayUi};
 use crate::keytap::{self, KeyEvent};
 use crate::programs::open;
 use anyhow::{Context, Result};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
@@ -40,18 +43,23 @@ pub(crate) fn default_config_path() -> Result<PathBuf> {
     antiknob::host::default_config_path().context("HOME is not set")
 }
 
-pub(crate) fn load_or_default(path: &Path) -> Result<HostConfig> {
-    if !path.exists() {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
+/// The settings to start on. The daemon starts whatever the file is like: a
+/// missing one is made, one it cannot read is left as it is.
+pub(crate) fn load_or_default(path: &Path) -> HostConfig {
+    let found = settings_file::load(path);
+    match &found {
+        OnDisk::Missing => {
+            let text = HostConfig::default_config().to_json_pretty();
+            if let Err(e) = write_with_backup(path, &text) {
+                goh_tui::outln!("{WARN} Could not write {}: {e}", path.display());
+            } else {
+                goh_tui::outln!("{START} Wrote default host config to {}", path.display());
+            }
         }
-        let cfg = HostConfig::default_config();
-        std::fs::write(path, cfg.to_json_pretty())?;
-        goh_tui::outln!("{START} Wrote default host config to {}", path.display());
-        return Ok(cfg);
+        OnDisk::Unreadable(why) => goh_tui::outln!("{WARN} Running on the defaults. {why}"),
+        OnDisk::Read(_) => {}
     }
-    let text = std::fs::read_to_string(path)?;
-    Ok(HostConfig::load_json(&text))
+    found.or_default()
 }
 
 /// Whether the keyboard tap is currently up, for the menu bar to show.
@@ -126,33 +134,36 @@ pub(super) fn log_tap_warning(last: &mut Option<String>, reason: &str) {
 }
 
 /// Watches the host config file for external edits (hand edits, GUI
-/// export). mtime-granular; a changed-but-unparseable file keeps the
-/// last-good config with a warning instead of resetting to defaults.
+/// export). A changed-but-unparseable file keeps the last-good config with
+/// a warning instead of resetting to defaults.
 pub(super) struct ConfigWatch {
     path: PathBuf,
-    last_mtime: Option<std::time::SystemTime>,
+    last: Option<Stamp>,
 }
 
+/// The file as last seen: its number, and its change time in seconds and
+/// nanoseconds. The change time and not the modification time, because a
+/// permission put right makes a file readable without modifying it.
+type Stamp = (u64, i64, i64);
+
 impl ConfigWatch {
+    /// Nothing seen yet, so a file that is there is taken on the first look:
+    /// it may have been put right since the daemon read it at the start.
     pub(super) fn new(path: &Path) -> Self {
         Self {
             path: path.to_path_buf(),
-            last_mtime: std::fs::metadata(path).and_then(|m| m.modified()).ok(),
+            last: None,
         }
     }
 
-    /// True once per external modification. Callers reload via
-    /// `HostConfig::try_load_json` and keep last-good on failure.
+    /// True once per change. Callers keep last-good when it does not read.
     fn changed(&mut self) -> bool {
         let current = std::fs::metadata(&self.path)
-            .and_then(|m| m.modified())
-            .ok();
-        if current == self.last_mtime {
-            false
-        } else {
-            self.last_mtime = current;
-            true
-        }
+            .ok()
+            .map(|m| (m.ino(), m.ctime(), m.ctime_nsec()));
+        let changed = current != self.last;
+        self.last = current;
+        changed
     }
 }
 
@@ -160,25 +171,22 @@ pub(super) fn maybe_reload(tap: &mut TapEngine, watch: &mut ConfigWatch) {
     if !watch.changed() {
         return;
     }
-    reload(
-        tap,
-        &watch.path,
-        "Host config changed but unreadable; keeping last-good.",
-    );
+    reload(tap, &watch.path);
 }
 
 /// Read the config file now and apply it, keeping last-good on failure.
-fn reload(tap: &mut TapEngine, path: &Path, unreadable: &str) {
-    match std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| HostConfig::try_load_json(&text))
-    {
-        Some(cfg) => {
+fn reload(tap: &mut TapEngine, path: &Path) {
+    match settings_file::load(path) {
+        OnDisk::Read(cfg) => {
             let layers = goh_tui::counted(cfg.layers.len(), "layer");
             tap.apply_config(cfg);
             goh_tui::outln!("{START} Reloaded host config ({layers}).");
         }
-        None => goh_tui::outln!("{WARN} {unreadable}"),
+        OnDisk::Unreadable(why) => goh_tui::outln!("{WARN} Keeping the settings in use. {why}"),
+        OnDisk::Missing => goh_tui::outln!(
+            "{WARN} Keeping the settings in use: {} is gone.",
+            path.display()
+        ),
     }
 }
 
@@ -203,11 +211,7 @@ pub(super) fn apply_tray_action(
         }
         TrayAction::ReloadNow => {
             // The tray's Reload, in both modes.
-            reload(
-                tap,
-                config_path,
-                "Host config unreadable; keeping last-good.",
-            );
+            reload(tap, config_path);
             false
         }
         TrayAction::OpenAccessibility => {

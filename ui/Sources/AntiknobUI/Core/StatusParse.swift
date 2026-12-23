@@ -23,6 +23,8 @@ public struct ParsedStatus: @unchecked Sendable, Equatable {
     public var devices: [[String: Any]] = []
     public var tapActive: Bool = false
     public var tapError: String?
+    /// Why the daemon could not read the settings file. nil when it did.
+    public var settingsError: String?
     /// The daemon's own active host layer. nil when the payload does not
     /// say -- the CLI's status has no engine to ask, and defaulting to 0
     /// would put a checkmark on a layer nobody selected.
@@ -36,6 +38,7 @@ public struct ParsedStatus: @unchecked Sendable, Equatable {
             && lhs.devices.count == rhs.devices.count
             && lhs.tapActive == rhs.tapActive
             && lhs.tapError == rhs.tapError
+            && lhs.settingsError == rhs.settingsError
             && lhs.activeLayer == rhs.activeLayer
     }
 }
@@ -57,6 +60,7 @@ public enum StatusParse {
         if let error = status["tap_error"] as? String {
             out.tapError = error
         }
+        out.settingsError = status["settings_error"] as? String
         if let transport = status["transport"] as? String {
             out.transport = transport
         }

@@ -122,12 +122,14 @@ struct WireFormatTests {
         #expect(try decode(SeqStep.self, #"{"key":8,"delayMs":120}"#).delayMs == 120)
     }
 
-    /// An action type this build does not know must degrade to `none`, not
-    /// throw -- a newer daemon writing a newer action would otherwise make
-    /// the whole config undecodable and drop every layer.
-    @Test("an unknown action type degrades to none instead of throwing")
-    func unknownActionDegrades() throws {
-        #expect(try decode(Action.self, #"{"type":"teleport","destination":"mars"}"#) == Action.none)
+    /// An action type this build does not know is refused, not read as
+    /// `none`: the next edit saved that `none` over the newer action. A file
+    /// that does not decode is left as it is, and the window says so.
+    @Test("an unknown action type is refused instead of read as none")
+    func unknownActionIsRefused() {
+        #expect(throws: DecodingError.self) {
+            try decode(Action.self, #"{"type":"teleport","destination":"mars"}"#)
+        }
     }
 
     @Test("a chord renders its modifiers in the macOS glyph order")

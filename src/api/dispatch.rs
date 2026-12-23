@@ -7,11 +7,12 @@ use crate::apps;
 use crate::config::DeviceConfig;
 use crate::device;
 use crate::firmware::DEVICE_LAYERS;
+use crate::host::settings_file::{self, OnDisk};
 use crate::host::HostConfig;
 use crate::protocol::{self, Action};
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::thread::sleep;
 use std::time::Duration;
 
@@ -54,13 +55,7 @@ pub fn execute_command(ctx: &mut ApiContext, cmd: Command) -> Result<Value> {
 
         Command::ListCommands {} => Ok(json!({ "commands": describe_commands() })),
 
-        Command::GetConfig {} => {
-            let cfg = match &ctx.tap_engine {
-                Some(engine) => engine.lock().unwrap().config().clone(),
-                None => read_config_or_default(&ctx.config_path),
-            };
-            Ok(serde_json::to_value(&cfg)?)
-        }
+        Command::GetConfig {} => Ok(serde_json::to_value(get_config(ctx)?)?),
 
         Command::SetConfig { config } => set_config(ctx, config),
 
@@ -145,11 +140,17 @@ pub fn execute_command(ctx: &mut ApiContext, cmd: Command) -> Result<Value> {
     }
 }
 
-fn read_config_or_default(path: &Path) -> HostConfig {
-    if let Ok(text) = std::fs::read_to_string(path) {
-        HostConfig::load_json(&text)
-    } else {
-        HostConfig::default_config()
+/// The settings as they are saved.
+///
+/// The file, not the engine: the engine runs on the defaults while the file
+/// cannot be read, and until its timer notices that it can again. A client
+/// that was handed those would save them back over the user's settings.
+fn get_config(ctx: &ApiContext) -> Result<HostConfig> {
+    match (settings_file::load(&ctx.config_path), &ctx.tap_engine) {
+        (OnDisk::Unreadable(why), _) => anyhow::bail!(why),
+        (OnDisk::Read(cfg), _) => Ok(cfg),
+        (OnDisk::Missing, Some(engine)) => Ok(engine.lock().unwrap().config().clone()),
+        (OnDisk::Missing, None) => Ok(HostConfig::default_config()),
     }
 }
 
@@ -167,12 +168,13 @@ fn get_status(ctx: &ApiContext) -> Value {
         }
     }
 
+    let settings = settings_file::load(&ctx.config_path);
+    let settings_error = settings.error().map(str::to_string);
     let (active_layer, layers_count) = if let Some(engine) = &ctx.tap_engine {
         let lock = engine.lock().unwrap();
         (lock.layer_idx(), lock.config().layers.len())
     } else {
-        let cfg = read_config_or_default(&ctx.config_path);
-        (0, cfg.layers.len())
+        (0, settings.or_default().layers.len())
     };
 
     let health = ctx.tap_health.lock().unwrap().clone();
@@ -203,10 +205,19 @@ fn get_status(ctx: &ApiContext) -> Value {
         // active, and only this count distinguishes listening from
         // deaf.
         "tap_events_seen": health.events_seen,
+        // Why the settings file cannot be read, or null. While it is set
+        // the daemon runs on the defaults, or on what it last read, and
+        // refuses to save an edit.
+        "settings_error": settings_error,
     })
 }
 
 fn set_config(ctx: &ApiContext, mut config: HostConfig) -> Result<Value> {
+    // Saved first, then run, and both under one lock: a refused edit must not
+    // be what the knob does.
+    let save = |config: &HostConfig| {
+        crate::host::config_backup::write_with_backup(&ctx.config_path, &config.to_json_pretty())
+    };
     let active_sync = if let Some(engine) = &ctx.tap_engine {
         let mut lock = engine.lock().unwrap();
         if config.bound_device_layers.is_empty() && !lock.config().bound_device_layers.is_empty() {
@@ -214,14 +225,13 @@ fn set_config(ctx: &ApiContext, mut config: HostConfig) -> Result<Value> {
                 .bound_device_layers
                 .clone_from(&lock.config().bound_device_layers);
         }
+        save(&config)?;
         lock.apply_config(config.clone());
         Some((lock.config().clone(), lock.layer_idx()))
     } else {
+        save(&config)?;
         None
     };
-
-    // Keeps the version it replaces, writing safely through a rename.
-    crate::host::config_backup::write_with_backup(&ctx.config_path, &config.to_json_pretty())?;
 
     if let Some((cfg, layer)) = active_sync {
         crate::host::led_sync::sync_led(&cfg, layer);

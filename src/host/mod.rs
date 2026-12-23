@@ -22,6 +22,7 @@ pub mod led_sync;
 pub mod login_item;
 pub mod migrate;
 pub mod output;
+pub mod settings_file;
 pub mod tap;
 pub mod virtual_layer;
 
@@ -50,7 +51,9 @@ pub enum AuxKey {
     PlayPause,
     Next,
     Previous,
+    #[serde(alias = "brightnessUpExternal")]
     BrightnessUp,
+    #[serde(alias = "brightnessDownExternal")]
     BrightnessDown,
 }
 
@@ -70,7 +73,7 @@ pub struct SeqStep {
     pub mods: Vec<String>,
     #[serde(default)]
     pub label: String,
-    #[serde(default)]
+    #[serde(default, alias = "delayMs")]
     pub delay_ms: Option<u64>,
 }
 
@@ -103,8 +106,10 @@ pub enum HostAction {
         button: MouseButton,
     },
     LaunchApp {
+        #[serde(alias = "bundleId")]
         bundle_id: String,
     },
+    #[serde(alias = "openURL")]
     OpenUrl {
         url: String,
     },
@@ -112,6 +117,7 @@ pub enum HostAction {
         path: String,
     },
     QuitApp {
+        #[serde(alias = "bundleId")]
         bundle_id: String,
         #[serde(default)]
         force: bool,
@@ -199,15 +205,15 @@ impl HostLayer {
 #[serde(rename_all = "camelCase")]
 pub struct HostConfig {
     pub layers: Vec<HostLayer>,
-    #[serde(default = "default_double_tap")]
+    #[serde(default = "default_double_tap", alias = "double_tap_switch")]
     pub double_tap_switch: bool,
-    #[serde(default = "default_tap_window")]
+    #[serde(default = "default_tap_window", alias = "double_tap_window")]
     pub double_tap_window: f64,
-    #[serde(default)]
+    #[serde(default, alias = "layer_hotkey")]
     pub layer_hotkey: Option<ChordSpec>,
-    #[serde(default)]
+    #[serde(default, alias = "layer_hotkey_back")]
     pub layer_hotkey_back: Option<ChordSpec>,
-    #[serde(default = "default_scroll_lines")]
+    #[serde(default = "default_scroll_lines", alias = "scroll_lines_per_detent")]
     pub scroll_lines_per_detent: i32,
     /// Which DEVICE layer was bound to the slot chords, 0-based.
     ///
@@ -229,7 +235,7 @@ pub struct HostConfig {
     /// lines under its own reading of the firmware saying host-translate,
     /// and the per-layer backlight silently never fired. Old configs are
     /// migrated by `migrate_bound_layer_key` on load.
-    #[serde(default)]
+    #[serde(default, alias = "bound_device_layers")]
     pub bound_device_layers: Vec<u8>,
 }
 
@@ -303,25 +309,29 @@ impl HostConfig {
         }
     }
 
-    /// Defensive load: empty layers or parse failure fall back to defaults
-    /// (the live daemon must never die on a bad config file).
-    pub fn load_json(text: &str) -> Self {
-        Self::try_load_json(text).unwrap_or_else(Self::default_config)
+    /// Read settings, or say why they cannot be read. There is no load that
+    /// answers with the defaults instead: a caller that saves those has
+    /// overwritten the user's settings (see `settings_file`).
+    ///
+    /// # Errors
+    ///
+    /// Fails when the text is not JSON, not these settings, or has no layers.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        let mut cfg: Self =
+            serde_json::from_value(migrate_bound_layer_key(value)).map_err(|e| e.to_string())?;
+        if cfg.layers.is_empty() {
+            return Err("it has no layers".to_string());
+        }
+        cfg.bound_device_layers.sort_unstable();
+        cfg.bound_device_layers.dedup();
+        Ok(cfg)
     }
 
-    /// Strict load for watchers: `None` means "keep the last-good config"
-    /// (e.g. a half-written file mid-save), never silent defaults.
+    /// `parse` for a caller with no use for the reason.
     #[must_use]
     pub fn try_load_json(text: &str) -> Option<Self> {
-        let value = migrate_bound_layer_key(serde_json::from_str(text).ok()?);
-        match serde_json::from_value::<HostConfig>(value) {
-            Ok(mut cfg) if !cfg.layers.is_empty() => {
-                cfg.bound_device_layers.sort_unstable();
-                cfg.bound_device_layers.dedup();
-                Some(cfg)
-            }
-            _ => None,
-        }
+        Self::parse(text).ok()
     }
 
     #[must_use]
@@ -435,15 +445,6 @@ mod tests {
             gesture_for_chord(79, &["shift", "alt", "ctrl"]),
             Some(Gesture::TwistR)
         );
-    }
-
-    #[test]
-    fn bad_or_empty_config_falls_back_to_defaults() {
-        let defaults = HostConfig::default_config();
-        assert_eq!(HostConfig::load_json("not json"), defaults);
-        assert_eq!(HostConfig::load_json(r#"{"layers": []}"#), defaults);
-        let ok = HostConfig::load_json(&defaults.to_json_pretty());
-        assert_eq!(ok, defaults);
     }
 
     #[test]

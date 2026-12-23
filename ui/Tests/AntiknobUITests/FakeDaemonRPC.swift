@@ -60,7 +60,13 @@ final class FakeDaemonRPC: DaemonRPC, @unchecked Sendable {
         return config
     }
 
-    func setConfig(_ config: Config) throws { try record("setConfig()") }
+    /// The config the last `setConfig` that landed carried.
+    private(set) var saved: Config?
+
+    func setConfig(_ config: Config) throws {
+        try record("setConfig()")
+        lock.withLock { saved = config }
+    }
 
     func setLayer(_ layerIndex: Int) throws { try record("setLayer(\(layerIndex))") }
 

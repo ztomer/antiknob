@@ -12,6 +12,12 @@ enum SocketError: LocalizedError {
     case parseError(String)
     case serverError(String)
 
+    /// Whether the daemon said this itself, rather than not being reached.
+    var isAnswer: Bool {
+        if case .serverError = self { return true }
+        return false
+    }
+
     var errorDescription: String? {
         switch self {
         case .cannotCreateSocket: return "Failed to create POSIX Unix socket."

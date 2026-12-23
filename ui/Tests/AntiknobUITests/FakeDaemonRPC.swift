@@ -106,7 +106,7 @@ final class FakeDaemonRPC: DaemonRPC, @unchecked Sendable {
 
     var connectedPath: String? { lock.withLock { path } }
 
-    func loadConfigFromDisk() -> Config? { nil }
+    func loadConfigFromDisk() -> SettingsOnDisk { .missing }
 
     func saveConfigToDisk(_ config: Config) throws { try record("saveConfigToDisk()") }
 }

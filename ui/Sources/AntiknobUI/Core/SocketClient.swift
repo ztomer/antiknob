@@ -115,6 +115,15 @@ enum SocketWire {
 final class SocketClient: @unchecked Sendable {
     static let shared = SocketClient()
 
+    /// The home the socket and `host.json` are looked for under. A test
+    /// passes one of its own, so it reaches neither the daemon nor the file
+    /// of the machine it runs on.
+    private let home: URL
+
+    init(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+        self.home = home
+    }
+
     /// Where the daemon's socket can be, in the order this client tries.
     ///
     /// The daemon serves ONE socket, in Application Support. It used to add
@@ -124,8 +133,7 @@ final class SocketClient: @unchecked Sendable {
     /// exist. The link is gone, and a path the app prints is the path the
     /// app used.
     private var candidatePaths: [String] {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return ["\(home)/\(AppConstants.Socket.appSupportSubpath)"]
+        [home.appendingPathComponent(AppConstants.Socket.appSupportSubpath).path]
     }
 
     /// The path the last successful call went to, or nil if none has
@@ -141,8 +149,7 @@ final class SocketClient: @unchecked Sendable {
     }
 
     var localConfigURL: URL {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        return home.appendingPathComponent(AppConstants.Socket.hostConfigSubpath)
+        home.appendingPathComponent(AppConstants.Socket.hostConfigSubpath)
     }
 
     private var nextReqId = 1
@@ -366,17 +373,11 @@ final class SocketClient: @unchecked Sendable {
 
     // MARK: - Direct Disk Fallback (when daemon is not running)
 
-    func loadConfigFromDisk() -> Config? {
-        guard let data = try? Data(contentsOf: localConfigURL) else { return nil }
-        return try? JSONDecoder().decode(Config.self, from: data)
+    func loadConfigFromDisk() -> SettingsOnDisk {
+        SettingsFile(url: localConfigURL).load()
     }
 
     func saveConfigToDisk(_ config: Config) throws {
-        let folder = localConfigURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(config)
-        try data.write(to: localConfigURL, options: .atomic)
+        try SettingsFile(url: localConfigURL).save(config)
     }
 }

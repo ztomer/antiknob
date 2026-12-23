@@ -40,7 +40,7 @@ struct GeneralPane: View {
                     label: "Daemon Socket",
                     value: store.daemonConnected
                         ? "Connected (\(store.socketPath ?? "path unknown"))"
-                        : "Not running — changes are saved but not applied"
+                        : "Not running — \(store.editsWithoutDaemon)"
                 ) {
                     StatusSquare(color: store.daemonConnected ? .green : .orange)
                 }

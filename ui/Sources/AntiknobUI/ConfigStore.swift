@@ -27,7 +27,7 @@ public final class ConfigStore: ObservableObject {
 
     @Published var cfg: Config = Config.defaultPOC {
         didSet {
-            if !syncing {
+            if !syncing, unreadableSettings == nil {
                 applyConfig(cfg)
                 lastSaved = Date()
             }
@@ -43,6 +43,11 @@ public final class ConfigStore: ObservableObject {
     @Published var tapActive: Bool = false
     @Published var tapError: String?
     @Published var lastSaved: Date?
+    /// Why the settings file could not be read, while the daemon is down.
+    /// While this is set, what is on screen did not come from the file, so
+    /// no edit is saved and `lastSaved` does not move. It clears when real
+    /// settings load.
+    @Published var unreadableSettings: String?
     @Published var activeLayerIdx: Int = 0
     @Published var statusMessage: String?
     @Published var isBindingSlots: Bool = false
@@ -97,6 +102,15 @@ public final class ConfigStore: ObservableObject {
         startPolling()
     }
 
+    /// A store that loads and saves through `rpc` as the real one does, with
+    /// no poll and no status read: those start the `antiknob` CLI when the
+    /// daemon is down.
+    init(persistingThrough rpc: any DaemonRPC) {
+        persists = true
+        self.rpc = rpc
+        loadSettings()
+    }
+
     /// A store that touches nothing: no load, no poll, no write.
     ///
     /// The only way to exercise this type without a daemon and a real
@@ -123,21 +137,7 @@ public final class ConfigStore: ObservableObject {
     // MARK: - Initial Load and Polling
 
     func loadInitial() {
-        syncing = true
-        defer { syncing = false }
-
-        // Attempt daemon load first
-        if let config = try? rpc.getConfig() {
-            self.cfg = config
-            self.daemonConnected = true
-        } else if let diskConfig = rpc.loadConfigFromDisk() {
-            self.cfg = diskConfig
-            self.daemonConnected = false
-        } else {
-            self.cfg = Config.defaultPOC
-            self.daemonConnected = false
-        }
-
+        loadSettings()
         checkStartOnLogin()
         refreshStatus()
         refreshKnobMode()
@@ -183,12 +183,12 @@ public final class ConfigStore: ObservableObject {
             Task { @MainActor [weak self] in
                 self?.refreshStatus()
                 self?.refreshKnobMode()
-                self?.adoptDaemonConfigIfChanged()
+                self?.adoptSettingsIfChanged()
             }
         }
     }
 
-    /// Take the daemon's config if it has changed while this window was in
+    /// Take the settings again if they have changed while this window was in
     /// the background.
     ///
     /// This store held its copy for the app's whole life and wrote it back
@@ -203,11 +203,12 @@ public final class ConfigStore: ObservableObject {
     /// no unsaved work to protect, and doing it on the two-second poll would
     /// race a keystroke's own save and yank the text field out from under
     /// the person typing.
-    func adoptDaemonConfigIfChanged() {
-        guard let fromDaemon = try? rpc.getConfig(), fromDaemon != cfg else { return }
-        syncing = true
-        defer { syncing = false }
-        cfg = fromDaemon
+    ///
+    /// With the daemon down the file is the source, for the same reason: a
+    /// `host.json` put right or put back by hand must not be overwritten by
+    /// what this window held before.
+    func adoptSettingsIfChanged() {
+        loadSettings()
     }
 
     /// The task ends when the status is published (see `refreshKnobMode`).
@@ -253,6 +254,8 @@ public final class ConfigStore: ObservableObject {
                     self.activeLayerIdx = active
                 }
                 self.checkStartOnLogin()
+                // The daemon came up: its settings replace the stand-ins.
+                if snapshot.connected, self.unreadableSettings != nil { self.loadSettings() }
             }
         }
     }
@@ -323,6 +326,9 @@ public final class ConfigStore: ObservableObject {
     /// it goes async is a signal a test can actually see.
     private(set) var persistAttempts = 0
 
+    /// The latest write, for a caller that has to see it finished.
+    private(set) var lastWrite: Task<Void, Never>?
+
     func applyConfig(_ newConfig: Config) {
         // An in-memory store never reaches the daemon or the disk. Without
         // this, every test that assigns `cfg` rewrites the user's config.
@@ -330,7 +336,7 @@ public final class ConfigStore: ObservableObject {
         persistAttempts += 1
         let connected = self.daemonConnected
         let client = self.rpc
-        Task.detached(priority: .userInitiated) {
+        lastWrite = Task.detached(priority: .userInitiated) { [weak self] in
             do {
                 if connected {
                     try client.setConfig(newConfig)
@@ -339,21 +345,41 @@ public final class ConfigStore: ObservableObject {
                 }
             } catch {
                 // Fallback to disk if socket failed
-                try? client.saveConfigToDisk(newConfig)
+                do {
+                    try client.saveConfigToDisk(newConfig)
+                } catch let refused as UnreadableSettings {
+                    await MainActor.run { self?.unreadableSettings = refused.why }
+                } catch {}
             }
         }
     }
 
     public func reloadFromSource() {
+        loadSettings()
+        refreshStatus()
+    }
+
+    /// Take the settings from the daemon, or from the file when it is down.
+    ///
+    /// When neither has settings to give, what is on screen stays.
+    private func loadSettings() {
         syncing = true
         defer { syncing = false }
         if let config = try? rpc.getConfig() {
-            self.cfg = config
-            self.daemonConnected = true
-        } else if let diskConfig = rpc.loadConfigFromDisk() {
-            self.cfg = diskConfig
+            if config != cfg { cfg = config }
+            daemonConnected = true
+            unreadableSettings = nil
+            return
         }
-        refreshStatus()
+        switch rpc.loadConfigFromDisk() {
+        case .read(let config):
+            if config != cfg { cfg = config }
+            unreadableSettings = nil
+        case .missing:
+            unreadableSettings = nil
+        case .unreadable(let why):
+            unreadableSettings = why
+        }
     }
 
     // MARK: - Device Operations

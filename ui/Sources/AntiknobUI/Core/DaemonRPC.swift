@@ -33,7 +33,7 @@ protocol DaemonRPC: Sendable {
     func sendRaw(bytes: [String]) throws -> [String: Any]
     /// The socket the last successful call went to, for display.
     var connectedPath: String? { get }
-    func loadConfigFromDisk() -> Config?
+    func loadConfigFromDisk() -> SettingsOnDisk
     func saveConfigToDisk(_ config: Config) throws
 }
 
@@ -60,6 +60,6 @@ struct OfflineRPC: DaemonRPC {
     func readSlots(group: UInt8?, counters: [UInt8]?) throws -> [String: Any] { throw unreachable }
     func sendRaw(bytes: [String]) throws -> [String: Any] { throw unreachable }
     var connectedPath: String? { nil }
-    func loadConfigFromDisk() -> Config? { nil }
+    func loadConfigFromDisk() -> SettingsOnDisk { .missing }
     func saveConfigToDisk(_ config: Config) throws { throw unreachable }
 }

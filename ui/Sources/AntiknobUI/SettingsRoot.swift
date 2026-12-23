@@ -67,9 +67,40 @@ public struct SettingsRoot: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            StatusBar(store: store)
+            VStack(spacing: 0) {
+                if let notice = store.notSavedNotice { NotSavedNotice(text: notice) }
+                StatusBar(store: store)
+            }
         }
         .frame(minWidth: 820, minHeight: 600)
+    }
+}
+
+// MARK: - Not Saved Notice
+
+/// Shown on every tab while edits are not being saved, because the edit can
+/// be made on any of them.
+struct NotSavedNotice: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.red)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Changes are not saved").fontWeight(.semibold)
+                Text(text)
+                    .font(.callout)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
     }
 }
 
@@ -130,7 +161,7 @@ struct StatusBar: View {
             .frame(width: 8, height: 8)
             .help(store.daemonConnected
                   ? "Daemon running (\(store.socketPath ?? "socket"))"
-                  : "Daemon not running — changes are saved but not applied")
+                  : "Daemon not running — \(store.editsWithoutDaemon)")
             .accessibilityLabel(store.daemonConnected
                                 ? "Daemon running"
                                 : "Daemon not running")
